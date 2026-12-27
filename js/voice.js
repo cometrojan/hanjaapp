@@ -1,0 +1,49 @@
+// 소리: 미리 만들어 둔 음성(data/voice/*.json)과 효과음. 음성이 없으면 기기 목소리로 읽는다.
+(() => {
+let ac, cur = null, line = Promise.resolve(), gen = 0, queued = 0, hiss; const packs = {}, bufs = new Map(), fails = {};
+function wake() { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch {} }
+for (const t of ['pointerdown', 'pointerup', 'keydown']) document.addEventListener(t, wake, true);
+
+// ---------- 음성 ----------
+const load = p => packs[p] ||= (fails[p] || 0) > 2 ? Promise.resolve({}) : fetch(`data/voice/${p}.json`).then(r => r.ok ? r.json() : Promise.reject()).catch(() => { fails[p] = (fails[p] || 0) + 1; delete packs[p]; return {}; });
+async function clip(p, k) {
+  const id = p + '/' + k; if (bufs.has(id)) return bufs.get(id); const d = (await load(p))[k]; if (!d || !ac) return null;
+  const s = atob(d), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  const b = await ac.decodeAudioData(u.buffer); bufs.set(id, b); if (bufs.size > 90) bufs.delete(bufs.keys().next().value); return b;
+}
+const play = (b, o) => new Promise(res => { const s = ac.createBufferSource(), v = ac.createGain(), r = o.rate || 1; s.buffer = b; s.playbackRate.value = r; v.gain.value = o.vol || 1; s.connect(v).connect(ac.destination); s.onended = res; cur = s; s.start(); setTimeout(res, b.duration / r * 1000 + 400); });
+function device(text, o) { // 음성 파일을 못 읽었을 때만 쓴다. 기기 목소리 가운데 자연스러운 것을 고른다
+  return new Promise(res => { try {
+    const good = v => /natural|neural|premium|enhanced|향상|프리미엄/i.test(v.name) ? 2 : /google|yuna|유나|siri/i.test(v.name) ? 1 : 0, v = speechSynthesis.getVoices().filter(v => v.lang.replace('_', '-').startsWith('ko')).sort((a, b) => good(b) - good(a))[0];
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'ko-KR'; if (v) u.voice = v; u.rate = .95; u.pitch = o.foe ? .4 : 1; u.onend = u.onerror = res; speechSynthesis.speak(u); setTimeout(res, 500 + text.length * 240);
+  } catch { res(); } });
+}
+function hush() { gen++; try { cur?.stop(); } catch {} cur = null; try { speechSynthesis.cancel(); } catch {} }
+// list: [[묶음, 이름, 읽을 글], ...]. now: 하던 말을 끊고 바로, skip: 다른 말이 나오고 있으면 하지 않음
+function say(list, o = {}) {
+  if (o.skip && queued) return Promise.resolve(false); if (o.now) hush(); const my = gen; queued++;
+  const job = line.then(async () => { for (const [p, k, t] of list) { if (my !== gen) return false; const b = await clip(p, k).catch(() => null); if (my !== gen) return false; await (b ? play(b, o) : device(t, o)); } return true; });
+  line = job.catch(() => {}).then(() => { queued--; }); return job;
+}
+
+// ---------- 효과음 ----------
+function tone(f, to, ms, type = 'sine', vol = .16, delay = 0) { if (!ac) return; const t = ac.currentTime + delay, o = ac.createOscillator(), v = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + ms / 1000); v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(.001, t + ms / 1000); o.connect(v).connect(ac.destination); o.start(t); o.stop(t + ms / 1000); }
+function noise(ms, f, to, q = .8, vol = .3, type = 'bandpass', delay = 0, rise = .02) { // 물, 바람, 불 소리
+  if (!ac) return; if (!hiss) { hiss = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t = ac.currentTime + delay, s = ac.createBufferSource(), b = ac.createBiquadFilter(), v = ac.createGain(); s.buffer = hiss; s.loop = true; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(to, t + ms / 1000);
+  v.gain.setValueAtTime(.001, t); v.gain.exponentialRampToValueAtTime(vol, t + rise); v.gain.exponentialRampToValueAtTime(.001, t + ms / 1000); s.connect(b).connect(v).connect(ac.destination); s.start(t); s.stop(t + ms / 1000 + .05);
+}
+const boom = (big = 1) => { tone(150, 38, 420 * big, 'sine', .4); noise(260 * big, 900, 120, .6, .3, 'lowpass'); };
+const sfx = {
+  stroke: i => tone(520 * 1.07 ** (i % 14), 620 * 1.07 ** (i % 14), 110, 'triangle', .13), miss: () => tone(190, 130, 170, 'triangle', .12), hint: () => tone(700, 520, 180), tap: () => tone(620, 760, 80, 'triangle', .1),
+  pour: () => { noise(1500, 2600, 900, .5, .34, 'bandpass', 0, .12); noise(1300, 700, 380, .7, .3, 'lowpass', .12, .1); for (let i = 0; i < 6; i++) tone(500 + i * 90, 900 + i * 130, 90, 'sine', .06, .35 + i * .14); },
+  stream: () => { noise(850, 500, 1500, .6, .4, 'bandpass', 0, .1); tone(110, 60, 700, 'sawtooth', .05); }, bolt: () => { noise(140, 5200, 900, .5, .5, 'highpass'); noise(1100, 420, 60, .6, .6, 'lowpass', .06); tone(90, 34, 800, 'sine', .35, .05); },
+  gust: () => { noise(1300, 420, 1300, 2.4, .4, 'bandpass', 0, .3); }, blades: () => [0, .14, .28].forEach(d => noise(170, 6200, 1500, 1.4, .26, 'bandpass', d)), arrows: () => [0, .06, .12, .18].forEach(d => noise(200, 3600, 900, 2.5, .2, 'bandpass', d)),
+  beam: () => { tone(420, 1500, 420, 'triangle', .13); tone(840, 2600, 420, 'sine', .08, .05); }, wave: () => [0, .1, .2].forEach((d, i) => tone(440 + i * 110, 660 + i * 110, 260, 'sine', .12, d)), orbs: () => tone(880, 1320, 120, 'triangle', .1),
+  dash: () => noise(420, 300, 1700, 1.2, .34, 'bandpass', 0, .2), spikes: () => { noise(420, 260, 90, .7, .5, 'lowpass'); tone(80, 160, 260, 'square', .06); }, rocks: () => noise(300, 420, 120, .7, .4, 'lowpass', .05), stamp: () => tone(90, 60, 340, 'sine', .2),
+  hit: big => { boom(big ? 1.7 : 1); }, hurt: () => { boom(1.1); tone(240, 120, 260, 'sawtooth', .07); }, clang: () => { tone(1500, 1180, 260, 'triangle', .13); tone(2240, 1900, 200, 'sine', .08); noise(90, 5000, 2600, 1, .2); },
+  coin: () => { tone(1240, 1240, 70, 'square', .035); tone(1660, 1660, 190, 'square', .035, .06); }, buy: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, 240, 'triangle', .13, i * .08)), heal: () => [660, 880, 1100].forEach((f, i) => tone(f, f * 1.04, 220, 'sine', .11, i * .07)),
+  win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 280, 'triangle', .15, i * .12)), lose: () => [392, 349, 294].forEach((f, i) => tone(f, f * .97, 320, 'triangle', .12, i * .18))
+};
+window.Voice = { say, hush, load, sfx, busy: () => queued > 0, state: () => ({ audio: ac?.state, packs: Object.keys(packs), clips: bufs.size, fails }) };
+})();

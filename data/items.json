@@ -1,0 +1,13 @@
+[
+{"id":"brush","kind":"weapon","face":"筆","hanja":"木筆","read":"목필","name":"나무 붓","price":0,"atk":0,"plain":true,"about":"처음부터 가지고 있는 붓이에요.","color":"#9a6a3a","light":"#f1cf9b","dark":"#2c1a0c"},
+{"id":"stone","kind":"weapon","face":"石","hanja":"石刀","read":"석도","name":"돌칼","price":80,"atk":1,"about":"공격할 때마다 1만큼 더 세져요.","color":"#7d9396","light":"#e6f1ef","dark":"#1f2c31"},
+{"id":"fire","kind":"weapon","face":"火","hanja":"火刀","read":"화도","name":"불꽃 칼","price":250,"atk":2,"about":"공격할 때마다 2만큼 더 세져요.","color":"#ff5a1f","light":"#ffe08a","dark":"#4a0d06"},
+{"id":"ice","kind":"weapon","face":"氷","hanja":"氷弓","read":"빙궁","name":"얼음 활","price":500,"atk":3,"about":"공격할 때마다 3만큼 더 세져요.","color":"#3fb4f5","light":"#e8fbff","dark":"#0a2a4a"},
+{"id":"thunder","kind":"weapon","face":"電","hanja":"電光刀","read":"전광도","name":"번개 칼","price":900,"atk":4,"about":"공격할 때마다 4만큼 더 세져요.","color":"#e9b400","light":"#fff7b8","dark":"#3b2a00"},
+{"id":"dragon","kind":"weapon","face":"龍","hanja":"靑龍刀","read":"청룡도","name":"청룡도","price":1800,"atk":6,"about":"공격할 때마다 6만큼 더 세져요.","color":"#159a7a","light":"#b9ffe4","dark":"#04302a"},
+{"id":"wisp","kind":"ally","face":"鬼","hanja":"鬼火","read":"귀화","name":"도깨비불","price":100,"atk":1,"about":"함께 날아가 1만큼 더 때려요.","color":"#4f7dff","light":"#d6e4ff","dark":"#0d1240"},
+{"id":"crow","kind":"ally","face":"烏","hanja":"三足烏","read":"삼족오","name":"삼족오","price":300,"atk":0,"heal":2,"about":"힌트 없이 쓰면 체력을 2만큼 채워 줘요.","color":"#e23a26","light":"#ffd9a0","dark":"#2a0705"},
+{"id":"tiger","kind":"ally","face":"虎","hanja":"白虎","read":"백호","name":"백호","price":700,"atk":3,"about":"함께 달려가 3만큼 더 때려요.","color":"#a9bccb","light":"#ffffff","dark":"#26323c"},
+{"id":"turtle","kind":"ally","face":"武","hanja":"玄武","read":"현무","name":"현무","price":1200,"atk":0,"guard":2,"about":"악당의 공격을 2만큼 막아 줘요.","color":"#2f7f6a","light":"#b7f0d8","dark":"#071f1a"},
+{"id":"azure","kind":"ally","face":"靑","hanja":"靑龍","read":"청룡","name":"청룡","price":2500,"atk":5,"about":"함께 날아가 5만큼 더 때려요.","color":"#1477d4","light":"#c9f0ff","dark":"#04204a"}
+]

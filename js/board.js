@@ -1,0 +1,57 @@
+// 쓰기판. 두 가지로 쓴다: 정해진 한자를 획순대로 채점(quiz), 아무 한자나 자유롭게 쓰기(free)
+(() => {
+const NS = 'http://www.w3.org/2000/svg', INK = '#10262b';
+let penSeen = false;                       // 펜을 한 번이라도 쓰면 손바닥 터치를 무시한다
+class Board {
+  constructor(el, strokes, penOnly = () => false) {
+    this.el = el; this.data = strokes; this.mode = 'off'; this.strokes = []; this.onStroke = null;
+    el.innerHTML = `<svg class="grid" viewBox="0 0 100 100"><g fill="none" stroke="#eebfb4" stroke-width=".5" stroke-dasharray="2 1.6"><path d="M50 4V96M4 50H96M6 6 94 94M94 6 6 94"/></g><rect x="3" y="3" width="94" height="94" rx="4" fill="none" stroke="#e23a26" stroke-width=".8"/></svg><svg class="faint"><g></g></svg><div class="ink"></div><canvas class="freeink"></canvas><div class="pad"></div>`;
+    this.faint = el.querySelector('.faint g'); this.ink = el.querySelector('.ink'); this.cv = el.querySelector('.freeink'); const pad = el.querySelector('.pad');
+    let id = null; const pt = e => { const b = pad.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top, t: e.timeStamp }; };
+    pad.addEventListener('pointerdown', e => {
+      if (e.pointerType === 'pen') { if (id !== null && this.kind === 'touch') { this.quit(); id = null; } penSeen = true; }
+      if (this.mode === 'off' || id !== null || (e.pointerType === 'touch' && (penSeen || penOnly()))) return;
+      e.preventDefault(); id = e.pointerId; this.kind = e.pointerType; try { pad.setPointerCapture(id); } catch {}
+      if (this.mode === 'free') this.down(pt(e)); else this.w?._quiz?.startUserStroke(pt(e));
+    });
+    pad.addEventListener('pointermove', e => { if (e.pointerId !== id) return; e.preventDefault(); const l = e.getCoalescedEvents?.() || []; for (const c of l.length ? l : [e]) if (this.mode === 'free') this.move(pt(c)); else this.w?._quiz?.continueUserStroke(pt(c)); });
+    pad.addEventListener('pointerup', e => { if (e.pointerId !== id) return; id = null; if (this.mode === 'free') this.up(); else this.w?._quiz?.endUserStroke(); });
+    pad.addEventListener('pointercancel', e => { if (e.pointerId === id) { id = null; this.quit(); } });
+    for (const t of ['touchstart', 'touchmove']) pad.addEventListener(t, e => e.preventDefault(), { passive: false });
+    new ResizeObserver(() => this.fit()).observe(el);
+  }
+  quit() { this.cur = null; if (this.mode === 'free') return this.paint(); const q = this.w?._quiz; if (q?._userStroke) { q._userStroke.points.length = 1; q.endUserStroke(); } } // 채점하지 않고 지운다
+  size() { return this.el.clientWidth || 300; }
+  fit() {
+    const s = this.size(), pad = s * .09, d = Math.min(devicePixelRatio || 1, 2); this.w?.updateDimensions({ width: s, height: s, padding: pad }); this.faint.setAttribute('transform', HanziWriter.getScalingTransform(s, s, pad).transform);
+    if (this.cv.width !== Math.round(s * d)) { this.cv.width = this.cv.height = Math.round(s * d); this.paint(); }
+  }
+  off() { this.w?.cancelQuiz(); this.mode = 'off'; this.cur = null; }
+  clear() { this.off(); this.w = null; this.ink.innerHTML = ''; this.faint.innerHTML = ''; this.strokes = []; this.guess = null; this.paint(); this.el.classList.remove('on', 'done'); delete this.el.dataset.char; }
+
+  // ---------- 정해진 한자 ----------
+  set(ch, opt = {}) {
+    this.clear(); this.char = this.el.dataset.char = ch; const s = this.size();
+    this.w = HanziWriter.create(this.ink, ch, { width: s, height: s, padding: s * .09, showCharacter: false, showOutline: false, strokeColor: INK, drawingColor: INK, outlineColor: '#d8d3c2', drawingWidth: Math.max(14, s * .036), drawingFadeDuration: 220, strokeAnimationSpeed: 1.1, delayBetweenStrokes: 220, charDataLoader: (c, ok) => ok(this.data[c]), ...opt });
+    this.fit();
+  }
+  quiz(o) { this.mode = 'quiz'; this.el.classList.add('on'); this.w.quiz(o); }
+  hintStroke(i) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', this.data[this.char].strokes[i]); this.faint.append(p); }
+  shake() { this.el.classList.remove('miss'); void this.el.offsetWidth; this.el.classList.add('miss'); }
+
+  // ---------- 자유롭게 쓰기 ----------
+  free() { this.clear(); this.mode = 'free'; this.el.classList.add('on'); this.fit(); }
+  down(p) { const s = this.size(); this.cur = [{ x: p.x / s, y: p.y / s, w: .034, t: p.t }]; this.el.classList.add('writing'); this.dot(this.cur[0]); }
+  move(p) { // 빨리 그으면 가늘게, 천천히 그으면 굵게. 붓 느낌을 낸다
+    if (!this.cur) return; const s = this.size(), a = this.cur[this.cur.length - 1], b = { x: p.x / s, y: p.y / s, t: p.t }, d = Math.hypot(b.x - a.x, b.y - a.y); if (d < .004) return;
+    const v = d / Math.max(4, b.t - a.t), want = Math.max(.021, Math.min(.043, .046 - v * 9)); b.w = a.w + (want - a.w) * .3; this.cur.push(b); this.seg(a, b);
+  }
+  up() { const c = this.cur; this.cur = null; this.el.classList.remove('writing'); if (!c) return; let l = 0; for (let i = 1; i < c.length; i++) l += Math.hypot(c[i].x - c[i - 1].x, c[i].y - c[i - 1].y); if (l < .018) return this.paint(); this.strokes.push(c); this.onStroke?.(); }
+  undo() { this.strokes.pop(); this.paint(); this.onStroke?.(); }
+  dot(p) { const x = this.cv.getContext('2d'), k = this.cv.width; x.fillStyle = INK; x.beginPath(); x.arc(p.x * k, p.y * k, p.w * k / 2, 0, 7); x.fill(); }
+  seg(a, b) { const x = this.cv.getContext('2d'), k = this.cv.width; x.strokeStyle = INK; x.lineCap = 'round'; x.lineWidth = b.w * k; x.beginPath(); x.moveTo(a.x * k, a.y * k); x.lineTo(b.x * k, b.y * k); x.stroke(); }
+  paint() { this.cv.getContext('2d').clearRect(0, 0, this.cv.width, this.cv.height); for (const s of [...this.strokes, this.cur || []]) s.forEach((p, i) => i ? this.seg(s[i - 1], p) : this.dot(p)); }
+  points() { return this.strokes.map(s => s.map(p => [p.x, p.y])); }
+}
+window.Board = Board;
+})();

@@ -1,0 +1,8 @@
+{
+  "hero": "img/hero.png",
+  "heroAttack": "img/hero-attack.png",
+  "foe": "img/foe-mask.png",
+  "foeHit": "img/foe-mask-hit.png",
+  "bosses": {},
+  "items": {}
+}

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>한획 한자 전투</title>
+<meta name="claude:search" content="한자를 직접 써서 마왕과 싸우는 태블릿용 한자 학습 게임. 뜻과 소리를 보고 쓰는 수업, 아는 한자를 마음껏 쓰는 자유 대결, 두 글자 한자어를 쓰는 단어 마법이 있다. 물 수를 쓰면 하늘에서 물이 쏟아지고, 악당도 한자 마법으로 공격한다. 이기면 코인을 모아 무기와 부하를 얻는다. Korean hanja handwriting battle game with stroke order, coins and gear.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07313a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="한획">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="icon" href="img/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="home">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="iHome" viewBox="0 0 24 24"><path d="M12 3 2.500 11.200l1.500 1.700 1-.9V21h5.500v-5.500h3V21H19v-9l1 .9 1.500-1.700Z"/></symbol>
+  <symbol id="iSay" viewBox="0 0 24 24"><path d="M3 9v6h4l5.500 4.500v-15L7 9Zm12.500-1.500v2.200a3 3 0 0 1 0 4.600v2.200a5 5 0 0 0 0-9Zm0-4v2.100a7 7 0 0 1 0 12.800v2.100a9 9 0 0 0 0-17Z"/></symbol>
+  <symbol id="iUndo" viewBox="0 0 24 24"><path d="M9 4 3 10l6 6v-4h5a4 4 0 0 1 0 8H8v3h6a7 7 0 0 0 0-14H9Z" transform="translate(0 -2)"/></symbol>
+  <symbol id="iGear" viewBox="0 0 24 24"><path d="M12 8.200a3.800 3.800 0 1 0 0 7.600 3.800 3.800 0 0 0 0-7.600Zm9 5.400v-3.200l-2.500-.5-.8-1.900 1.400-2.100-2.300-2.300-2.100 1.400-1.900-.8L12.300 2H9.700l-.5 2.200-1.900.8-2.100-1.400-2.300 2.300 1.400 2.100-.8 1.900L1 10.400v3.200l2.500.5.8 1.900-1.400 2.100 2.300 2.300 2.100-1.400 1.900.8.5 2.200h3.200l.5-2.200 1.900-.8 2.100 1.400 2.300-2.300-1.400-2.100.8-1.900Z" transform="translate(1)"/></symbol>
+</svg>
+<canvas id="stage" aria-hidden="true"></canvas>
+
+<main id="home" class="screen">
+  <header class="bar">
+    <span class="stat coin" id="coinStat">0</span>
+    <span class="stat" id="stampStat">도장 0개</span>
+    <button class="icon" id="gear" aria-label="설정"><svg><use href="#iGear"/></svg></button>
+  </header>
+  <div class="hometext">
+    <h1>한획</h1>
+    <p id="hello">한자를 써서 마왕을 물리쳐요</p>
+    <button class="big" id="play">오늘의 수업<small id="lvLesson"></small></button>
+    <button class="big blue" id="playFree">자유 대결<small id="lvFree"></small></button>
+    <div class="row"><button class="tile" id="toShop">무기와 부하</button><button class="tile" id="toCards">글자 카드</button></div>
+  </div>
+</main>
+
+<main id="battle" class="screen" hidden>
+  <header class="bar">
+    <button class="icon goHome" aria-label="홈으로"><svg><use href="#iHome"/></svg></button>
+    <div class="bars">
+      <div class="who me"><b id="meName">나</b><span id="meNum"></span><div class="hp"><i id="meBar"></i></div></div>
+      <div class="who foe"><b id="foeName">검은 마왕</b><span id="hpNum"></span><div class="hp"><i id="hpBar"></i></div></div>
+    </div>
+  </header>
+  <span class="stat coin" id="purse">0</span>
+  <p class="bubble" id="bubble"></p>
+  <section class="write" id="panel">
+    <div class="ask">
+      <div class="txt" id="txt"><div class="hun" id="hun">물 수</div><p class="mean" id="mean"></p><p class="msg" id="msg" role="status"></p></div>
+      <button class="icon say" id="say" aria-label="소리 듣기"><svg><use href="#iSay"/></svg></button>
+      <button class="tile" id="idea">추천</button>
+    </div>
+    <div class="boards">
+      <div class="cell"><span class="cap" id="cap1"></span><div class="board" id="board"></div></div>
+      <div class="cell second"><span class="cap" id="cap2"></span><div class="board" id="board2"></div></div>
+      <div class="picks" id="picks" hidden></div>
+    </div>
+    <div class="tools">
+      <div class="score lesson" id="score" aria-live="polite"></div>
+      <button class="hint lesson" id="hint">힌트 보기</button>
+      <button class="icon free" id="undo" aria-label="한 획 지우기"><svg><use href="#iUndo"/></svg></button>
+      <button class="tile free" id="wipe">지우기</button>
+      <button class="fire free" id="fire">공격!</button>
+      <button class="wordbtn" id="wordBtn" aria-pressed="false">단어 마법</button>
+    </div>
+  </section>
+</main>
+
+<main id="result" class="screen" hidden>
+  <div class="sheet">
+    <h2 id="resTitle"></h2>
+    <p class="gain"><span class="stat coin" id="resCoin"></span><span id="resSub"></span></p>
+    <ul id="resList"></ul>
+    <div class="row"><button class="big" id="again">한 번 더</button><button class="tile" id="resShop">무기와 부하</button><button class="tile goHome">홈으로</button></div>
+  </div>
+</main>
+
+<main id="shop" class="screen flat" hidden>
+  <header class="bar"><button class="icon goHome" aria-label="홈으로"><svg><use href="#iHome"/></svg></button><h2>무기와 부하</h2><span class="stat coin end" id="shopCoin">0</span></header>
+  <div class="shelves">
+    <h3>무기 <small>하나를 들고 싸워요</small></h3><div class="shelf" id="weapons"></div>
+    <h3>부하 <small>하나를 데려가요</small></h3><div class="shelf" id="allies"></div>
+  </div>
+</main>
+
+<main id="cards" class="screen flat" hidden>
+  <header class="bar"><button class="icon goHome" aria-label="홈으로"><svg><use href="#iHome"/></svg></button><h2>글자 카드</h2><div class="tabs" id="tabs"></div></header>
+  <div class="cardwrap">
+    <div class="deck" id="deck"></div>
+    <section class="study">
+      <div class="ask"><div class="txt"><div class="hun" id="cHun"></div></div><button class="icon say" id="cSay" aria-label="소리 듣기"><svg><use href="#iSay"/></svg></button></div>
+      <div class="board" id="cBoard"></div>
+      <div class="row"><button class="tile" id="cShow">획순 보기</button><button class="hint" id="cTrace">따라 쓰기</button></div>
+      <p class="word" id="cWord"></p>
+    </section>
+  </div>
+</main>
+
+<dialog id="pin">
+  <form method="dialog" id="pinForm">
+    <h2 id="pinTitle"></h2>
+    <input id="pinInput" type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="비밀번호 네 자리">
+    <p class="err" id="pinErr"></p>
+    <div class="row"><button class="big" value="ok">확인</button><button class="tile" type="button" id="pinCancel">취소</button></div>
+  </form>
+</dialog>
+
+<dialog id="settings">
+  <h2>설정</h2>
+  <section><h3>테스트 기록</h3>
+    <div class="row"><button class="tile" id="logShare">공유</button><button class="tile" id="logCopy">복사</button><button class="tile" id="logClear">기록 비우기</button></div>
+    <textarea id="logText" readonly rows="6" aria-label="테스트 기록"></textarea>
+  </section>
+  <label class="field">주인공 이름<input id="heroName" maxlength="8" placeholder="이름을 적어 주세요" autocomplete="off"></label>
+  <h3>난이도</h3>
+  <p>이기면 한 단계 오르고 지면 내려가요. 여기서 직접 바꿀 수도 있어요.</p>
+  <div class="row levels"><label>오늘의 수업<input type="number" id="setLesson" min="1" max="60" inputmode="numeric"></label><label>자유 대결<input type="number" id="setFree" min="1" max="60" inputmode="numeric"></label></div>
+  <label class="check"><input type="checkbox" id="testMode"> 부모 테스트 모드 (코인, 난이도, 학습 기록을 저장하지 않음)</label>
+  <label class="check"><input type="checkbox" id="penOnly"> 펜으로만 쓰기 (손가락과 손바닥 무시)</label>
+  <h3>획순 확인표</h3>
+  <p>교재의 획순과 다른 글자가 있는지 봐 주세요.</p>
+  <select id="orderLevel" aria-label="급수 고르기"></select>
+  <div id="orders"></div>
+  <p class="ver">목소리는 Supertonic 3로 만든 합성 음성이에요. 획순 자료는 Make Me a Hanzi와 animCJK에서 가져왔어요(Arphic Public License). 획 채점은 Hanzi Writer(MIT)를 써요. 글꼴은 Black Han Sans와 Noto Sans KR이에요(SIL Open Font License 1.1).</p>
+  <p class="ver" id="ver"></p>
+  <button class="big" id="setClose">닫기</button>
+</dialog>
+
+<script src="js/hanzi-writer.min.js"></script>
+<script src="js/voice.js"></script>
+<script src="js/recognize.js"></script>
+<script src="js/board.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
