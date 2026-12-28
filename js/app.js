@@ -1,6 +1,6 @@
 // 화면 전환, 전투 규칙, 채점, 복습, 상점, 기록
 (() => {
-const VERSION = '0.3.0', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
+const VERSION = '0.3.1', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms)), any = a => a[Math.floor(Math.random() * a.length)];
 const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const sfx = Voice.sfx;
@@ -56,14 +56,15 @@ setInterval(() => { const s = document.body.dataset.screen; if (db.test || docum
 const FOE = {
   dark: { name: '흑마왕', rate: 1, hp: 1.2, intro: ['intro_dark_1', 'intro_dark_2'], chars: '火水木金土月山大夜黑' }, ice: { name: '얼음 마왕', rate: 1.06, hp: 1.2, chars: '氷雪水雨風月石' },
   fire: { name: '불꽃 마왕', rate: .97, hp: 1.2, chars: '火炎石山刀角虎' }, violet: { name: '보라 마왕', rate: 1.03, hp: 1.25, chars: '夜雷刀王風黑月' }, gold: { name: '황금 마왕', rate: .92, hp: 1.3, chars: '雷電金王力手大' },
+  honse: { name: '혼세마왕', rate: 1.02, hp: 1.2, chars: '風火黑刀力夜大' },
   mask: { name: '가면 도깨비', rate: .95, hp: 1, chars: '火土月山角力石' }, rock: { name: '바위 거인', rate: .84, hp: 1.15, quick: 1.12, hard: 1, chars: '石土山大力手' }, twin: { name: '쌍둥이 도깨비', rate: 1.08, hp: 1, chars: '電雷風月火氷' },
   swamp: { name: '외뿔 도깨비', rate: .9, hp: .9, chars: '木水角土雨虎' }, ghost: { name: '하얀 도깨비', rate: 1.14, hp: .8, quick: .92, chars: '風夜月雪氷雨' },
   'imp-blue': { name: '파란 도깨비', rate: 1.2, hp: .6, quick: .85, hard: -1, chars: '水雨風月' }, 'imp-red': { name: '빨간 도깨비', rate: 1.24, hp: .6, quick: .85, hard: -1, chars: '火刀木土' }
 };
 for (const [id, f] of Object.entries(FOE)) { f.id = id; f.intro ||= [`intro_${id}_1`]; }
 // 단계마다 차례로 나오는 악당. 맨 뒤가 우두머리. 정해 둔 단계가 끝나면 우두머리와 졸개를 돌려 가며 짠다
-const TEAMS = [['dark'], ['imp-blue', 'mask'], ['imp-red', 'ice'], ['ghost', 'dark'], ['imp-blue', 'swamp', 'fire'], ['imp-red', 'twin', 'violet'], ['ghost', 'rock', 'gold']], KINGS = ['dark', 'ice', 'fire', 'violet', 'gold'], CREW = ['imp-red', 'swamp', 'ghost', 'twin', 'imp-blue', 'mask', 'rock'];
-const team = L => (TEAMS[L - 1] || [CREW[L * 2 % 7], CREW[(L * 2 + 3) % 7], KINGS[(L - 8) % 5]]).map(id => FOE[id]);
+const TEAMS = [['dark'], ['imp-blue', 'honse'], ['imp-red', 'ice'], ['mask', 'dark'], ['imp-blue', 'swamp', 'fire'], ['imp-red', 'twin', 'violet'], ['ghost', 'rock', 'gold']], KINGS = ['honse', 'dark', 'ice', 'fire', 'violet', 'gold'], CREW = ['imp-red', 'swamp', 'ghost', 'twin', 'imp-blue', 'mask', 'rock'];
+const team = L => (TEAMS[L - 1] || [CREW[L * 2 % 7], CREW[(L * 2 + 3) % 7], KINGS[(L - 8) % 6]]).map(id => FOE[id]);
 // 단계가 오르면 악당 체력이 늘고, 더 자주(gap초) 더 세게(power) 공격하고, 새 글자가 나온다. db.speed: 아이가 실제로 쓰는 빠르기(1이 보통, 작을수록 빠름)
 const rule = (L, m) => ({ max: Math.min(130, 30 + 6 * (L - 1)), gap: Math.max(1.05, 1.6 * .965 ** (L - 1)) * (m === 'free' ? 9.5 : pace(L)) * Math.max(.6, Math.min(1.25, db.speed[m] || 1)), power: Math.min(7, 3 + Math.floor((L - 1) / 7)), foes: team(L), boss: team(L).at(-1) });
 const pool = L => MAIN.slice(0, MAIN.filter(h => h.level === '8급' && h.step <= L).length + Math.max(0, L - 7) * 10);

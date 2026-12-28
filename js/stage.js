@@ -11,7 +11,7 @@ let parts = [], anims = [], tops = [], art = {}, img = {}, strokes = {}, gear = 
 const actor = side => ({ side, x: 0, y: 0, r: 0, tx: 0, ty: 0, tr: 0, show: 1, hit: 0, knock: 0, sink: 0, away: 0, lunge: 0, wet: 0, after: {} });   // after: 불타기, 흙투성이 같은 상태가 남은 시간
 const foe = actor(-1), hero = Object.assign(actor(1), { swing: 0, aura: '#2fb4ff' });
 const at = (c, x, y) => ({ x: c.x + x * c.r, y: c.y + y * c.r });
-const head = c => c === foe ? at(c, -.12, -1.02) : at(c, .1, -1.05), body = c => c === foe ? at(c, -.05, -.08) : at(c, -.02, -.3), hand = c => c === foe ? at(c, -.97, -.15) : at(c, .9, .42);
+const head = c => c === foe ? at(c, -.12, -1.02) : at(c, 0, -1.2), body = c => c === foe ? at(c, -.05, -.08) : at(c, -.02, -.3), hand = c => c === foe ? at(c, -.97, -.15) : at(c, .92, -1.05);
 const ground = c => c.y + c.r * 1.28;
 
 // ---------- 배경 (크기나 악당이 바뀔 때 한 번만 그림) ----------
@@ -24,9 +24,10 @@ const PAL = {
   swamp: { sky: ['#0c2f22', '#3c8c5a', '#e4f0a8'], sun: '#f4ffc4', hills: [['#86b878', '#dbe9a6'], ['#47885a', '#a4c987'], ['#1d5640', '#5f9a68'], ['#0b3326', '#276048']], floor: ['#0a2a1e', '#04140e'] },
   twin: { sky: ['#1c0d3d', '#7b3fb0', '#ffc9e6'], sun: '#ffe3f4', hills: [['#b98ad0', '#f3cfe6'], ['#7f52a8', '#cb9fd0'], ['#45276f', '#8a5aa8'], ['#231242', '#533078']], floor: ['#1a0c33', '#0a0418'] },
   violet: { sky: ['#160a2e', '#5b2a86', '#ff9fb4'], sun: '#ffd9dc', hills: [['#a06a9e', '#f0b8c4'], ['#6b3b80', '#b9789c'], ['#3b1d58', '#77457f'], ['#1d0d33', '#46265c']], floor: ['#170a2a', '#090312'] },
+  honse: { sky: ['#1a1420', '#6e3a3c', '#f2c9a0'], sun: '#ffe2c0', hills: [['#b07a68', '#efcba6'], ['#784845', '#bb8468'], ['#42282f', '#80504a'], ['#20131b', '#4c2f34']], floor: ['#1b1017', '#0a0509'] },
   ghost: { sky: ['#0a1230', '#33508c', '#c6d6f2'], sun: '#f4f8ff', hills: [['#7f95c2', '#d3def2'], ['#4c639a', '#9db1d8'], ['#26386c', '#6076a8'], ['#101d42', '#32467a']], floor: ['#0d1836', '#050a1a'] }
 };
-const MIST = { dark: '#08181d', ice: '#8fdcff', fire: '#ff7a2a', gold: '#ffd24a', rock: '#a57c4c', swamp: '#5fd06a', twin: '#b06aff', violet: '#8a4dff', mask: '#08181d', ghost: '#dfe9ff', 'imp-blue': '#4fc4e0', 'imp-red': '#ff5a5a' };
+const MIST = { dark: '#08181d', ice: '#8fdcff', fire: '#ff7a2a', gold: '#ffd24a', rock: '#a57c4c', swamp: '#5fd06a', twin: '#b06aff', violet: '#8a4dff', honse: '#2a1a1e', mask: '#08181d', ghost: '#dfe9ff', 'imp-blue': '#4fc4e0', 'imp-red': '#ff5a5a' };
 function ridge(c, base, amp, seed, [top, bottom]) {
   const step = Math.max(6, W / 160), gr = c.createLinearGradient(0, base - amp, 0, base + amp * 1.3);
   gr.addColorStop(0, top); gr.addColorStop(1, bottom); c.beginPath(); c.moveTo(0, H);
@@ -95,9 +96,9 @@ const drawImg = (im, h) => { const w = h * im.width / im.height; g.drawImage(im,
 function shadow(c, w, a) { g.save(); g.globalAlpha = a; g.translate(c.x, ground(c)); g.scale(1, .2); g.drawImage(glow('#02161b'), -c.r * w, -c.r * w, c.r * w * 2, c.r * w * 2); g.restore(); }
 function drawFoe() {
   if (foe.show <= 0) return; const r = foe.r, bob = calm ? 0 : Math.sin(now * 1.7) * r * .045, c = MIST[foeId] || MIST.dark, stiff = magic.still(foe);
-  if (!calm && Math.random() < .6 && foe.show > .5) puff(foe.x + rnd(-.5, .7) * r, foe.y + rnd(.5, 1.25) * r, { vx: rnd(-20, 20), vy: rnd(-70, -25), r: rnd(.14, .34) * r, life: rnd(.8, 1.4), col: c, kind: ['dark', 'rock', 'mask'].includes(foeId) ? 'smoke' : 'glow', grow: 14 });
+  if (!calm && Math.random() < .6 && foe.show > .5) puff(foe.x + rnd(-.5, .7) * r, foe.y + rnd(.5, 1.25) * r, { vx: rnd(-20, 20), vy: rnd(-70, -25), r: rnd(.14, .34) * r, life: rnd(.8, 1.4), col: c, kind: !['fire', 'violet', 'twin'].includes(foeId) ? 'smoke' : 'glow', grow: 14 });
   drawLine(); shadow(foe, 1.05, .45 * foe.show); magic.behind(foe);
-  const x = foe.x + (foe.knock * .34 - foe.lunge * .34) * r + foe.away * W * .6, y = foe.y + (stiff ? 0 : bob) + foe.sink * r * 1.5 + foe.lunge * r * .12, im = foe.hit > .05 && img.foeHit || img.foe; if (!im) return;
+  const x = foe.x + (foe.knock * .34 - foe.lunge * .34) * r + foe.away * W * .6, y = foe.y + (stiff ? 0 : bob) + foe.sink * r * 1.5 + foe.lunge * r * .12, im = foe.hit > .05 && img.foeHit || foe.lunge > .25 && img.foeAtk || img.foe; if (!im) return;
   g.save(); g.translate(x, y); g.rotate(foe.knock * .13 - foe.lunge * .1 + foe.sink * .6); const s = (1 + (calm || stiff ? 0 : Math.sin(now * 2.3) * .012) + foe.lunge * .1) * magic.size(foe), q = magic.squash(foe); if (q < 1) g.translate(0, r * 1.3 * (1 - q)); g.scale(s * (2 - q), s * q); g.globalAlpha = foe.show; drawImg(im, r * 2.7); magic.skin(foe, img.foe, c => drawImg(c, r * 2.7));
   if (foe.wet > 0 && img.foeWet) { g.globalAlpha = foe.show * Math.min(1, foe.wet) * .62; drawImg(img.foeWet, r * 2.7); }
   if (foe.hit > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = foe.hit * .7; g.drawImage(glow('#ffffff'), -1.6 * r, -1.6 * r, 3.2 * r, 3.2 * r); }
@@ -117,13 +118,14 @@ function drawHero() {
   if (hero.wet > 0) { g.globalAlpha = Math.min(1, hero.wet) * .55; drawImg(img.heroWet, r * 2.6); g.globalAlpha = 1; }
   if (hero.hit > 0) { g.globalAlpha = hero.hit * .8; drawImg(img.heroHurt, r * 2.6); g.globalAlpha = 1; }
   g.restore(); magic.front(hero);
-  if (!calm && Math.random() < .3) { const h = hero.swing > .05 ? hand(hero) : at(hero, -.15, .47); puff(h.x, h.y, { vy: rnd(-46, -14), vx: rnd(-14, 14), r: rnd(6, 14), col: hero.aura }); }
+  if (!calm && Math.random() < .3) { const h = hand(hero); puff(h.x + hero.swing * r * .1, h.y, { vy: rnd(-46, -14), vx: rnd(-14, 14), r: rnd(6, 14), col: hero.aura }); }
 }
 
-// ---------- 무기와 부하: 그림이 없으면 한자를 새긴 금속 메달 ----------
+// ---------- 무기와 부하: 그림(art.json)이 있으면 그림, 없으면 빛나는 마법 형상, 그것도 안 되면 한자 메달 ----------
 const medals = {};
 function medal(it) {
   if (medals[it.id]) return medals[it.id]; if (it.im) return medals[it.id] = it.im;
+  const s = it.pic && magic.spirit({ pic: it.pic, color: it.color, light: it.light }); if (s) { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 200; if (it.kind === 'ally') { x.translate(200, 0); x.scale(-1, 1); } x.drawImage(s, 28, 28, 200, 200, 0, 0, 200, 200); return medals[it.id] = c; }   // 부하는 악당 쪽(오른쪽)을 본다
   const S = 240, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), m = S / 2;
   const shape = k => { x.beginPath(); if (it.kind === 'ally') x.arc(m, m, m * k, 0, TAU); else for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + TAU / 16; x[i ? 'lineTo' : 'moveTo'](m + Math.cos(a) * m * k * 1.04, m + Math.sin(a) * m * k * 1.04); } x.closePath(); };
   const metal = (...cs) => { const gr = x.createLinearGradient(S * .15, 0, S * .85, S); cs.forEach((v, i) => gr.addColorStop(i / (cs.length - 1), v)); return gr; };
@@ -134,16 +136,16 @@ function medal(it) {
   x.font = `900 ${S * .43}px "Han Text",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = S * .045; x.strokeStyle = '#07161c'; x.fillStyle = '#fff8e2'; x.strokeText(it.face, m, m * 1.03); x.fillText(it.face, m, m * 1.03);
   return medals[it.id] = c;
 }
-const spot = k => k === 'weapon' ? at(hero, -.86, -1.02) : at(hero, 1.12, .62);
+const spot = k => k === 'weapon' ? at(hero, -.86, -1.02) : at(hero, 1.22, .72);
 function drawGear() {
-  for (const k of ['weapon', 'ally']) { const it = gear[k]; if (!it || it.busy || it.plain) continue; const p = spot(k), s = hero.r * (k === 'ally' ? .82 : .66), y = p.y + (calm ? 0 : Math.sin(now * 2.4 + (k === 'ally' ? 2 : 0)) * hero.r * .06);
+  for (const k of ['weapon', 'ally']) { const it = gear[k]; if (!it || it.busy || it.plain) continue; const p = spot(k), s = hero.r * (k === 'ally' ? 1.35 : .74), y = p.y + (calm ? 0 : Math.sin(now * 2.4 + (k === 'ally' ? 2 : 0)) * hero.r * .06);
     g.save(); g.globalAlpha = .55; g.globalCompositeOperation = 'lighter'; g.drawImage(glow(it.color), p.x - s, y - s, s * 2, s * 2); g.restore(); g.drawImage(medal(it), p.x - s / 2, y - s / 2, s, s); }
 }
 async function fling(k, dmg, onHit) { // 무기나 부하가 날아가 한 번 더 때린다
-  const it = gear[k]; if (!it) return; const p0 = spot(k), up = k === 'weapon' ? -1 : 1, s = foe.r * .85, m = medal(it); it.busy = true;
-  await run(300, p => { const b = body(foe), q = p * p, x = mix(p0.x, b.x, q), y = mix(p0.y, b.y, q) + up * Math.sin(p * Math.PI) * foe.r * .8; g.save(); g.translate(x, y); g.rotate(p * TAU * up * -1.5); g.drawImage(m, -s / 2, -s / 2, s, s); g.restore(); if (!calm) puff(x, y, { r: s * .3, life: .3, col: it.color }); });
+  const it = gear[k]; if (!it) return; const p0 = spot(k), up = k === 'weapon' ? -1 : 1, s = foe.r * (k === 'ally' ? 1.5 : .9), m = medal(it); it.busy = true;
+  await run(300, p => { const b = body(foe), q = p * p, x = mix(p0.x, b.x, q), y = mix(p0.y, b.y, q) + up * Math.sin(p * Math.PI) * foe.r * .8; g.save(); g.translate(x, y); g.rotate(k === 'weapon' ? p * TAU * 1.5 : -.35 * Math.sin(p * Math.PI)); g.drawImage(m, -s / 2, -s / 2, s, s); g.restore(); if (!calm) puff(x, y, { r: s * .3, life: .3, col: it.color }); });
   onHit?.(dmg, k); const b = body(foe); slash(b, foe.r, it, up); burst(b.x, b.y, 16, [it.color, it.light], foe.r * 3.4); pop(foe, '-' + dmg, up * -.75, .1, .42, it.light); run(240, p => { foe.hit = Math.max(foe.hit, (1 - p) * .7); foe.knock = Math.max(foe.knock, Math.sin(p * Math.PI) * .5); });
-  run(360, p => { const q = ease(p), t = spot(k), z = mix(s, hero.r * .7, q); g.drawImage(m, mix(b.x, t.x, q) - z / 2, mix(b.y, t.y, q) - Math.sin(p * Math.PI) * foe.r * .5 - z / 2, z, z); }).then(() => it.busy = false);
+  run(360, p => { const q = ease(p), t = spot(k), z = mix(s, hero.r * (k === 'ally' ? 1.35 : .74), q); g.drawImage(m, mix(b.x, t.x, q) - z / 2, mix(b.y, t.y, q) - Math.sin(p * Math.PI) * foe.r * .5 - z / 2, z, z); }).then(() => it.busy = false);
 }
 const slash = (b, R, h, up = 1) => run(260, p => { g.save(); g.translate(b.x, b.y); g.rotate(-.7 * up); g.globalAlpha = 1 - p * p; for (const [k, c] of [[1, h.color], [.5, '#ffffff']]) { g.fillStyle = c; g.beginPath(); const w = R * .2 * k * (1 - p), l = R * 1.7 * ease(Math.min(1, p * 2.6)); g.moveTo(-l, 0); g.quadraticCurveTo(0, -w * 2, l, 0); g.quadraticCurveTo(0, w, -l, 0); g.fill(); } g.restore(); });
 
@@ -318,14 +320,14 @@ function frame(ts) {
 const load = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
 const pics = {};
 function dress(s) { // 악당 그림을 바꾼다
-  foeId = s; const p = pics[s] || pics.dark; img.foe = p.img?.width ? p.img : pics.dark.img; img.foeHit = p.hit?.width ? p.hit : img.foe; img.foeWet = dye(img.foe, '#1d9bff', 1);
+  foeId = s; const p = pics[s] || pics.dark; img.foe = p.img?.width ? p.img : pics.dark.img; img.foeHit = p.hit?.width ? p.hit : img.foe; img.foeAtk = p.atk?.width ? p.atk : null; img.foeWet = dye(img.foe, '#1d9bff', 1);
   if (!p.img?.width) p.ready?.then(() => { if (foeId === s && p.img?.width) dress(s); });   // 아직 내려받는 중이면 다 받은 뒤 바꾼다
 }
 const reset = c => Object.assign(c, { show: 1, hit: 0, knock: 0, sink: 0, away: 0, lunge: 0, wet: 0, after: {} });
 const enter = () => run(520, p => { foe.show = p; foe.away = (1 - ease(p)) * .5; });
 const api = window.Stage = {
   async init(a, s, items) {
-    art = a; strokes = s; const d = pics.dark = {}; [img.hero, img.heroAtk, d.img, d.hit] = await Promise.all([a.hero, a.heroAttack, a.foe, a.foeHit].map(load)); for (const [id, b] of Object.entries(a.bosses || {})) { const p = pics[id] = {}; p.ready = Promise.all([load(b.img).then(i => p.img = i), load(b.hitImg).then(i => p.hit = i)]); } img.heroHurt = dye(img.hero, '#ff1f0a', 1); img.heroWet = dye(img.hero, '#1d9bff', 1);
+    art = a; strokes = s; const d = pics.dark = {}; [img.hero, img.heroAtk, d.img, d.hit] = await Promise.all([a.hero, a.heroAttack, a.foe, a.foeHit].map(load)); for (const [id, b] of Object.entries(a.bosses || {})) { const p = pics[id] = {}; p.ready = Promise.all([load(b.img).then(i => p.img = i), load(b.hitImg).then(i => p.hit = i), load(b.atkImg).then(i => p.atk = i)]); } img.heroHurt = dye(img.hero, '#ff1f0a', 1); img.heroWet = dye(img.hero, '#1d9bff', 1);
     await Promise.all([...items.map(it => load(a.items?.[it.id]).then(i => it.im = i)), document.fonts?.load('900 40px "Han Text"', items.map(i => i.face).join('')).catch(() => {})]);
     dress('dark'); layout(); addEventListener('resize', layout); requestAnimationFrame(frame);
   },

@@ -47,9 +47,17 @@
     "mask": {
       "img": "img/foe-mask.png",
       "hitImg": "img/foe-mask-hit.png"
+    },
+    "honse": {
+      "img": "img/foe-honse.webp",
+      "atkImg": "img/foe-honse-attack.webp"
     }
   },
   "items": {
-    "tiger": "img/item-tiger.png"
+    "wisp": "img/item-wisp.png",
+    "crow": "img/item-crow.png",
+    "tiger": "img/item-tiger.png",
+    "turtle": "img/item-turtle.png",
+    "azure": "img/item-azure.png"
   }
 }
