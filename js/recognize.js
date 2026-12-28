@@ -1,4 +1,4 @@
-// 손글씨 알아보기: 아이가 쓴 획들을 한자마다의 획 중심선과 견주어 가장 가까운 글자를 찾는다.
+// 손글씨 알아보기: 삐뚤빼뚤한 글씨 22만 개로 학습한 작은 신경망이 후보를 고르고, 획 하나하나를 견주어 가장 가까운 글자를 정한다.
 // 좌표는 [x, y], y는 아래로 갈수록 커진다. 크기와 위치는 상관없다. 인터넷 없이 기기 안에서만 돈다.
 (root => {
 const K = 12, N = 56;                      // 획마다 찍는 점 수, 글자 전체에 찍는 점 수
@@ -31,15 +31,8 @@ function near(A, B) { // A의 점마다 B에서 가장 가까운 점까지의 �
   for (const p of A) { let m = 1e9; for (const q of B) { const dx = p[0] - q[0], dy = p[1] - q[1], c = p[2] * q[2] + p[3] * q[3], v = dx * dx + dy * dy + .035 * (1 - c * c); if (v < m) m = v; } sum += Math.sqrt(m); }
   return sum / A.length;
 }
-const G = 6;                              // 글자를 6x6 칸으로 나눠 먹의 양과 방향을 어림한 값. 후보를 빠르게 추릴 때만 쓴다
-function rough(c) {
-  const f = new Float32Array(G * G * 3);
-  for (const [x, y, dx, dy] of c) { const u = Math.max(0, Math.min(G - 1.001, (x + .5) * G - .5)), v = Math.max(0, Math.min(G - 1.001, (y + .5) * G - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, c2 = dx * dx - dy * dy, s2 = 2 * dx * dy;
-    for (const [p, q, w] of [[i, j, (1 - a) * (1 - b)], [i + 1, j, a * (1 - b)], [i, j + 1, (1 - a) * b], [i + 1, j + 1, a * b]]) { const k = (Math.min(G - 1, q) * G + Math.min(G - 1, p)) * 3; f[k] += w; f[k + 1] += w * c2 * .8; f[k + 2] += w * s2 * .8; } }
-  let n = 0; for (const x of f) n += x * x; n = Math.sqrt(n) || 1; return f.map(x => x / n);
-}
 const pair = (a, b) => { let f = 0, r = 0; for (let i = 0; i < K; i++) { f += dist(a[i], b[i]); r += dist(a[i], b[K - 1 - i]); } return Math.min(f, r + K * .05) / K; };
-const prep = strokes => { const s = norm(strokes), c = cloud(s); return { raw: s, s: s.map(x => resample(x, K)), c, f: rough(c), n: s.length }; };
+const prep = strokes => { const s = norm(strokes), c = cloud(s); return { raw: s, s: s.map(x => resample(x, K)), c, n: s.length }; };
 
 function inOrder(U, T) { let c = 0; for (let i = 0; i < T.n; i++) c += pair(U.s[i], T.s[i]); return c / T.n; }
 function anyOrder(U, T) { // 획순이 틀려도 짝을 바꿔 가며 가장 잘 맞는 짝짓기를 찾는다
@@ -56,31 +49,65 @@ function joined(U, T) { // 획수가 다를 때: 두 획을 이어 쓰거나 한
   return D[m][n] / Math.max(m, n);
 }
 
-let DB = [];
+// ---------- 학습한 작은 신경망(data/recog.json)에 넣을 값 ----------
+const GR = 8, DIM = GR * GR * 10 + 12;     // 8x8 칸마다 여덟 방향의 획 길이, 획의 시작점과 끝점, 획수
+function feature(strokes) {
+  const st = strokes.map(s => { const n = Math.max(4, Math.min(24, Math.ceil(s.length * .8))); return resample(s.length > 1 ? s : [s[0], s[0]], n); });
+  let W = 0, mx = 0, my = 0, xx = 0, yy = 0; const seg = [];
+  for (const s of st) for (let i = 1; i < s.length; i++) { const dx = s[i][0] - s[i - 1][0], dy = s[i][1] - s[i - 1][1], l = Math.hypot(dx, dy) + 1e-6, x = (s[i][0] + s[i - 1][0]) / 2, y = (s[i][1] + s[i - 1][1]) / 2; seg.push([x, y, dx / l, dy / l, l]); W += l; mx += x * l; my += y * l; }
+  mx /= W; my /= W; for (const [x, y, , , l] of seg) { xx += (x - mx) ** 2 * l; yy += (y - my) ** 2 * l; }
+  const vx = Math.sqrt(xx / W), vy = Math.sqrt(yy / W), m = Math.max(vx, vy, 1e-6), kx = 1 / (4.4 * Math.max(vx, m * .42)), ky = 1 / (4.4 * Math.max(vy, m * .42)), f = new Float32Array(DIM);
+  const put = (x, y, ch, w) => { const u = Math.max(0, Math.min(GR - 1.001, ((x - mx) * kx + .5) * GR - .5)), v = Math.max(0, Math.min(GR - 1.001, ((y - my) * ky + .5) * GR - .5)), i = u | 0, j = v | 0, a = u - i, b = v - j, o = ch * GR * GR; f[o + j * GR + i] += w * (1 - a) * (1 - b); f[o + j * GR + i + 1] += w * a * (1 - b); f[o + (j + 1) * GR + i] += w * (1 - a) * b; f[o + (j + 1) * GR + i + 1] += w * a * b; };
+  const k = (kx + ky) / 2 * GR * .8; for (const [x, y, dx, dy, l] of seg) { const d = ((Math.atan2(dy, dx) / Math.PI * 4) + 8) % 8, i = d | 0, a = d - i; put(x, y, i % 8, l * k * (1 - a)); put(x, y, (i + 1) % 8, l * k * a); }
+  for (const s of st) { put(s[0][0], s[0][1], 8, .7); put(s[s.length - 1][0], s[s.length - 1][1], 9, .7); }
+  for (let i = 0; i < DIM - 12; i++) f[i] = Math.sqrt(f[i]); for (let i = 0; i < 12; i++) f[DIM - 12 + i] = Math.exp(-(((st.length - 1) * (st.length < 8 ? 1 : .5) + (st.length < 8 ? 0 : 3.5) - i) ** 2) / 1.6);
+  return f;
+}
+
+let DB = [], NET = null;
+function unpack(s) { const b = typeof atob === 'function' ? Uint8Array.from(atob(s), c => c.charCodeAt(0)) : Buffer.from(s, 'base64'); return new Int8Array(b.buffer, b.byteOffset, b.length); }
+function think(f) { // 신경망: 글자마다 그럴듯한 정도(로그 확률)
+  const { hid, out, mean, w1, w2, b1, b2 } = NET, h = new Float32Array(hid), z = new Float32Array(out);
+  h.set(b1); for (let i = 0; i < DIM; i++) { const v = f[i] - mean[i]; if (v) for (let j = 0, o = i * hid; j < hid; j++) h[j] += v * w1[o + j]; }
+  z.set(b2); for (let i = 0; i < hid; i++) { const v = h[i]; if (v > 0) for (let j = 0, o = i * out; j < out; j++) z[j] += v * w2[o + j]; }
+  return z;
+}
+// ---------- 정해진 획 하나를 채점 ----------
+// u: 아이가 그은 획, meds: 글자의 모든 획(둘 다 쓰기판 크기를 1로 본 좌표), i: 지금 그을 차례. → 'ok' | 'back'(반대 방향) | 'no'
+function closeness(u, m) { // 자리는 조금 어긋나도 되고, 크기와 기울기와 모양을 본다. 작을수록 비슷하다
+  const cut = m.length > 3 && length(m.slice(-2)) < length(m) * .28 ? [m, m.slice(0, -1)] : [m]; let best = 9;   // 끝의 갈고리는 없어도 된다
+  for (const t of cut) { const a = resample(u, K), b = resample(t, K), mid = s => [s.reduce((p, q) => p + q[0], 0) / K, s.reduce((p, q) => p + q[1], 0) / K], [ax, ay] = mid(a), [bx, by] = mid(b), la = length(u) + .03, lb = length(t) + .03, off = Math.hypot(ax - bx, ay - by), k = lb / la; let shape = 0;
+    for (let j = 0; j < K; j++) shape += Math.hypot((a[j][0] - ax) * k - (b[j][0] - bx), (a[j][1] - ay) * k - (b[j][1] - by)); shape /= K * lb; best = Math.min(best, shape * 1.5 + Math.max(0, off - .05) * 1.2 + Math.abs(Math.log(k)) * .13); }
+  return best;
+}
+function judge(u, meds, i, easy = 1) {
+  if (length(u) < .012) u = [u[0], [u[0][0] + .01, u[0][1] + .012]]; const c = closeness(u, meds[i]), r = closeness([...u].reverse(), meds[i]); if (r < c - .12 && r < .5) return 'back';
+  if (c > (.5 + (i ? 0 : .08)) * easy) return 'no'; for (let j = i + 1; j < meds.length; j++) if (closeness(u, meds[j]) < c - Math.max(.11, c * .36)) return 'no'; return 'ok';   // 다른 획에 훨씬 가까우면 순서가 틀린 것
+}
+
 const api = {
-  OK: .15, SURE: .1, MARGIN: .012,         // OK보다 가까우면 알아본 것, SURE보다 가깝고 둘째 후보와 MARGIN만큼 떨어지면 확실한 것
-  build(strokes, bias = () => 0) { // {글자: {medians, alt}}, 중심선은 y가 위로 커지는 좌표. bias: 어려운 글자일수록 살짝 불리하게
-    DB = Object.entries(strokes).flatMap(([char, d]) => [d.medians, ...(d.alt || [])].map(m => ({ char, bias: bias(char), ...prep(m.map(s => s.map(([x, y]) => [x, -y]))) })));
-    return DB.length;
+  judge, closeness, feature, DIM, SURE: .35, FAR: .2,        // 이만큼 그럴듯하고 모양도 FAR 안으로 비슷하면 그 글자로 본다
+  build(strokes, prior = () => 0) { // {글자: {medians, alt}}, 중심선은 y가 위로 커지는 좌표. prior: 자주 쓸 글자일수록 큰 값
+    DB = {}; for (const [char, d] of Object.entries(strokes)) DB[char] = { prior: prior(char), forms: [d.medians, ...(d.alt || [])].map(m => prep(m.map(s => s.map(([x, y]) => [x, -y])))) };
+    return Object.keys(DB).length;
   },
-  match(strokes, top = 5) { // → [{char, cost, order}] 가까운 순서. order: 획순까지 맞았는지
-    const U = prep(strokes.map(s => s.length > 1 ? s : [s[0], s[0]])), first = [], pool = [];
-    for (const T of DB) { const gap = Math.abs(T.n - U.n); if (gap > Math.max(1, Math.round(T.n * .25))) continue; let d = 0; for (let i = 0; i < T.f.length; i++) d += T.f[i] * U.f[i]; pool.push({ T, gap, d }); }
-    pool.sort((a, b) => b.d - a.d);
-    for (const { T, gap } of pool.slice(0, 48)) { first.push({ T, gap, ch: (near(U.c, T.c) + near(T.c, U.c)) / 2 + gap * .012 }); }
-    first.sort((a, b) => a.ch - b.ch); const best = {};
-    for (const { T, gap, ch } of first.slice(0, 14)) {
-      let st, order = false;
-      if (!gap) { const a = inOrder(U, T), b = T.n > 1 ? anyOrder(U, T) : a; order = a < b + .03; st = Math.min(a, b + .012); }
-      else st = joined(U, T);
-      const cost = Math.min(.5 * ch + .5 * st, ch * 1.12 + .03) + T.bias;
-      if (!best[T.char] || cost < best[T.char].cost) best[T.char] = { char: T.char, cost, order };
-    }
-    return Object.values(best).sort((a, b) => a.cost - b.cost).slice(0, top);
+  load(m) { // data/recog.json
+    const n = m.hid, chars = [...m.chars], out = chars.length + 1, big = (s, k, c) => { const q = unpack(s), w = new Float32Array(q.length); for (let i = 0; i < q.length; i++) w[i] = q[i] * k[i % c]; return w; };
+    NET = { hid: n, out, chars, mean: m.mean, w1: big(m.w1, m.s1, n), w2: big(m.w2, m.s2, out), b1: m.b1, b2: m.b2 };
   },
-  read(strokes) { // 화면에서 쓰는 결과: {best, sure, list}
-    const list = strokes.length ? api.match(strokes) : [], b = list[0], ok = !!b && b.cost < api.OK;
-    return { list, best: ok ? b : null, sure: ok && b.cost < api.SURE && (!list[1] || list[1].cost - b.cost > api.MARGIN) };
+  fit(U, char) { // 획 하나하나를 견준 거리와 획순
+    let best = null; for (const T of DB[char].forms) { const gap = Math.abs(T.n - U.n); let st, order = false;
+      if (!gap) { const a = inOrder(U, T), b = T.n > 1 ? anyOrder(U, T) : a; order = a < b + .03; st = Math.min(a, b + .012); } else st = gap > 3 ? .5 : joined(U, T);
+      const ch = (near(U.c, T.c) + near(T.c, U.c)) / 2 + gap * .012, cost = Math.min(.5 * ch + .5 * st, ch * 1.12 + .03); if (!best || cost < best.cost) best = { cost, order }; }
+    return best;
+  },
+  MIX: 24,
+  read(strokes) { // 화면에서 쓰는 결과: {best, sure, p, list: [{char, p, cost, order}]}
+    if (!strokes.length || !NET) return { list: [], best: null, sure: false, p: 0 };
+    const st = strokes.map(s => s.length > 1 ? s : [s[0], s[0]]), z = think(feature(st)), U = prep(st), m = Math.max(...z), none = z[NET.out - 1] - m;
+    const l = NET.chars.map((char, i) => ({ char, s: z[i] - m + (DB[char]?.prior || 0) })).sort((a, b) => b.s - a.s).slice(0, 10).map(x => ({ ...x, ...api.fit(U, x.char) })); for (const x of l) x.s -= api.MIX * x.cost;
+    l.sort((a, b) => b.s - a.s); const top = l[0].s, t = l.map(x => Math.exp(x.s - top)), sum = t.reduce((a, b) => a + b, 0) + Math.exp(Math.min(50, none - api.MIX * .16 - top)); l.forEach((x, i) => x.p = t[i] / sum);
+    return { list: l.slice(0, 5), best: l[0], sure: l[0].p > api.SURE && l[0].cost < api.FAR, p: l[0].p };
   }
 };
 root.Recognizer = api; if (typeof module !== 'undefined') module.exports = api;

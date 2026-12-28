@@ -1,8 +1,55 @@
 {
   "hero": "img/hero.png",
   "heroAttack": "img/hero-attack.png",
-  "foe": "img/foe-mask.png",
-  "foeHit": "img/foe-mask-hit.png",
-  "bosses": {},
-  "items": {}
+  "foe": "img/foe-dark.png",
+  "foeHit": "img/foe-dark-hit.png",
+  "bosses": {
+    "ice": {
+      "img": "img/foe-ice.png",
+      "hitImg": "img/foe-ice-hit.png"
+    },
+    "fire": {
+      "img": "img/foe-fire.png",
+      "hitImg": "img/foe-fire-hit.png"
+    },
+    "rock": {
+      "img": "img/foe-rock.webp",
+      "hitImg": "img/foe-rock-hit.webp"
+    },
+    "twin": {
+      "img": "img/foe-twin.webp",
+      "hitImg": "img/foe-twin-hit.webp"
+    },
+    "swamp": {
+      "img": "img/foe-swamp.webp",
+      "hitImg": "img/foe-swamp-hit.webp"
+    },
+    "ghost": {
+      "img": "img/foe-ghost.webp",
+      "hitImg": "img/foe-ghost-hit.webp"
+    },
+    "gold": {
+      "img": "img/foe-gold.webp",
+      "hitImg": "img/foe-gold-hit.webp"
+    },
+    "imp-blue": {
+      "img": "img/foe-imp-blue.webp",
+      "hitImg": "img/foe-imp-blue-hit.webp"
+    },
+    "imp-red": {
+      "img": "img/foe-imp-red.webp",
+      "hitImg": "img/foe-imp-red-hit.webp"
+    },
+    "violet": {
+      "img": "img/foe-gold.png",
+      "hitImg": "img/foe-gold-hit.png"
+    },
+    "mask": {
+      "img": "img/foe-mask.png",
+      "hitImg": "img/foe-mask-hit.png"
+    }
+  },
+  "items": {
+    "tiger": "img/item-tiger.png"
+  }
 }

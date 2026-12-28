@@ -2,6 +2,7 @@
 (() => {
 const NS = 'http://www.w3.org/2000/svg', INK = '#10262b';
 let penSeen = false;                       // 펜을 한 번이라도 쓰면 손바닥 터치를 무시한다
+const palm = e => e.pointerType === 'touch' && Math.max(e.width || 0, e.height || 0) > 70;
 class Board {
   constructor(el, strokes, penOnly = () => false) {
     this.el = el; this.data = strokes; this.mode = 'off'; this.strokes = []; this.onStroke = null;
@@ -10,15 +11,19 @@ class Board {
     let id = null; const pt = e => { const b = pad.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top, t: e.timeStamp }; };
     pad.addEventListener('pointerdown', e => {
       if (e.pointerType === 'pen') { if (id !== null && this.kind === 'touch') { this.quit(); id = null; } penSeen = true; }
-      if (this.mode === 'off' || id !== null || (e.pointerType === 'touch' && (penSeen || penOnly()))) return;
-      e.preventDefault(); id = e.pointerId; this.kind = e.pointerType; try { pad.setPointerCapture(id); } catch {}
-      if (this.mode === 'free') this.down(pt(e)); else this.w?._quiz?.startUserStroke(pt(e));
+      if (this.mode === 'off' || palm(e) || (e.pointerType === 'touch' && (penSeen || penOnly()))) return;
+      if (id !== null) { if (this.travel > .03) return; this.quit(); }   // 먼저 닿은 손바닥이 가만히 있으면 새로 닿은 손가락으로 쓴다
+      e.preventDefault(); id = e.pointerId; this.kind = e.pointerType; this.travel = 0; try { pad.setPointerCapture(id); } catch {}
+      const p = pt(e), s = this.size(); this.raw = [[p.x / s, p.y / s]]; if (this.mode === 'free') this.down(p); else this.w?._quiz?.startUserStroke(p);
     });
-    pad.addEventListener('pointermove', e => { if (e.pointerId !== id) return; e.preventDefault(); const l = e.getCoalescedEvents?.() || []; for (const c of l.length ? l : [e]) if (this.mode === 'free') this.move(pt(c)); else this.w?._quiz?.continueUserStroke(pt(c)); });
-    pad.addEventListener('pointerup', e => { if (e.pointerId !== id) return; id = null; if (this.mode === 'free') this.up(); else this.w?._quiz?.endUserStroke(); });
+    pad.addEventListener('pointermove', e => { if (e.pointerId !== id) return; e.preventDefault(); const l = e.getCoalescedEvents?.() || []; const s = this.size(); for (const c of l.length ? l : [e]) { const p = pt(c), q = this.raw[this.raw.length - 1], x = p.x / s, y = p.y / s, d = Math.hypot(x - q[0], y - q[1]); if (d > .003) { this.travel += d; this.raw.push([x, y]); } if (this.mode === 'free') this.move(p); else this.w?._quiz?.continueUserStroke(p); } });
+    pad.addEventListener('pointerup', e => { if (e.pointerId !== id) return; id = null; if (this.mode === 'free') this.up(); else this.mark(); });
     pad.addEventListener('pointercancel', e => { if (e.pointerId === id) { id = null; this.quit(); } });
     for (const t of ['touchstart', 'touchmove']) pad.addEventListener(t, e => e.preventDefault(), { passive: false });
     new ResizeObserver(() => this.fit()).observe(el);
+  }
+  mark() { // 정해진 획을 채점한다. 아이 글씨에 맞춘 기준은 recognize.js 의 judge
+    const q = this.w?._quiz; if (!q?._userStroke) return; const v = this.verdict = Recognizer.judge(this.raw, this.meds, q._currentStrokeIndex, this.easy || 1); q._options.leniency = v === 'ok' ? 9 : .001; if (v === 'ok') this.wrote.push(this.raw); q.endUserStroke();
   }
   quit() { this.cur = null; if (this.mode === 'free') return this.paint(); const q = this.w?._quiz; if (q?._userStroke) { q._userStroke.points.length = 1; q.endUserStroke(); } } // 채점하지 않고 지운다
   size() { return this.el.clientWidth || 300; }
@@ -31,7 +36,7 @@ class Board {
 
   // ---------- 정해진 한자 ----------
   set(ch, opt = {}) {
-    this.clear(); this.char = this.el.dataset.char = ch; const s = this.size();
+    this.clear(); this.char = this.el.dataset.char = ch; const s = this.size(); this.wrote = []; this.meds = this.data[ch].medians.map(m => m.map(([x, y]) => [.09 + x / 1024 * .82, .09 + (900 - y) / 1024 * .82]));
     this.w = HanziWriter.create(this.ink, ch, { width: s, height: s, padding: s * .09, showCharacter: false, showOutline: false, strokeColor: INK, drawingColor: INK, outlineColor: '#d8d3c2', drawingWidth: Math.max(14, s * .036), drawingFadeDuration: 220, strokeAnimationSpeed: 1.1, delayBetweenStrokes: 220, charDataLoader: (c, ok) => ok(this.data[c]), ...opt });
     this.fit();
   }
@@ -46,7 +51,7 @@ class Board {
     if (!this.cur) return; const s = this.size(), a = this.cur[this.cur.length - 1], b = { x: p.x / s, y: p.y / s, t: p.t }, d = Math.hypot(b.x - a.x, b.y - a.y); if (d < .004) return;
     const v = d / Math.max(4, b.t - a.t), want = Math.max(.021, Math.min(.043, .046 - v * 9)); b.w = a.w + (want - a.w) * .3; this.cur.push(b); this.seg(a, b);
   }
-  up() { const c = this.cur; this.cur = null; this.el.classList.remove('writing'); if (!c) return; let l = 0; for (let i = 1; i < c.length; i++) l += Math.hypot(c[i].x - c[i - 1].x, c[i].y - c[i - 1].y); if (l < .018) return this.paint(); this.strokes.push(c); this.onStroke?.(); }
+  up() { const c = this.cur; this.cur = null; this.el.classList.remove('writing'); if (!c) return; let l = 0; for (let i = 1; i < c.length; i++) l += Math.hypot(c[i].x - c[i - 1].x, c[i].y - c[i - 1].y); if (l < .018 && !this.strokes.length) return this.paint(); this.strokes.push(c); this.onStroke?.(); }
   undo() { this.strokes.pop(); this.paint(); this.onStroke?.(); }
   dot(p) { const x = this.cv.getContext('2d'), k = this.cv.width; x.fillStyle = INK; x.beginPath(); x.arc(p.x * k, p.y * k, p.w * k / 2, 0, 7); x.fill(); }
   seg(a, b) { const x = this.cv.getContext('2d'), k = this.cv.width; x.strokeStyle = INK; x.lineCap = 'round'; x.lineWidth = b.w * k; x.beginPath(); x.moveTo(a.x * k, a.y * k); x.lineTo(b.x * k, b.y * k); x.stroke(); }

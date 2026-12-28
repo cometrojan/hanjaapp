@@ -1,8 +1,20 @@
-// 소리: 미리 만들어 둔 음성(data/voice/*.json)과 효과음. 음성이 없으면 기기 목소리로 읽는다.
+// 소리: 미리 만들어 둔 음성(data/voice/*.json), 배경 음악(data/music/*.mp3), 효과음. 음성이 없으면 기기 목소리로 읽는다.
 (() => {
 let ac, cur = null, line = Promise.resolve(), gen = 0, queued = 0, hiss; const packs = {}, bufs = new Map(), fails = {};
-function wake() { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch {} }
+function wake() { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); if (song !== playing) music(song); } catch {} }
 for (const t of ['pointerdown', 'pointerup', 'keydown']) document.addEventListener(t, wake, true);
+
+// ---------- 배경 음악 ----------
+// 파일은 앞뒤에 0.5초씩 여유가 있어 그 사이만 끊김 없이 되풀이한다. 말할 때는 작아지고, 화면을 떠나면 멈춘다
+const EDGE = .5, LEVEL = [0, .1, .2, .34], tunes = {}; let song = '', playing = '', deck = null, level = 2;
+const tune = n => tunes[n] ||= fetch(`data/music/${n}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).catch(() => { delete tunes[n]; return null; });
+const quiet = () => { if (deck) deck.v.gain.setTargetAtTime(LEVEL[level] * (queued > 0 ? .42 : 1), ac.currentTime, .12); };
+async function music(n) { // '' 이면 끈다
+  song = n; if (!ac || (n && !level)) return; if (n === playing && (deck || !n)) return; playing = n; const old = deck; deck = null; if (old) { old.v.gain.setTargetAtTime(0, ac.currentTime, .22); setTimeout(() => { try { old.s.stop(); } catch {} }, 1300); } if (!n) return;
+  const b = await tune(n); if (playing !== n || deck) return; if (!b) { playing = ''; return; } const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.loop = true; s.loopStart = EDGE; s.loopEnd = b.duration - EDGE; v.gain.value = 0; s.connect(v).connect(ac.destination); s.start(0, EDGE); deck = { s, v }; quiet();
+}
+function volume(l) { level = l; if (!l) { const n = song; music(''); song = n; } else if (!deck) music(song); else quiet(); }
+document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) { hush(); ac.suspend(); } else ac.resume(); });
 
 // ---------- 음성 ----------
 const load = p => packs[p] ||= (fails[p] || 0) > 2 ? Promise.resolve({}) : fetch(`data/voice/${p}.json`).then(r => r.ok ? r.json() : Promise.reject()).catch(() => { fails[p] = (fails[p] || 0) + 1; delete packs[p]; return {}; });
@@ -21,9 +33,9 @@ function device(text, o) { // 음성 파일을 못 읽었을 때만 쓴다. 기�
 function hush() { gen++; try { cur?.stop(); } catch {} cur = null; try { speechSynthesis.cancel(); } catch {} }
 // list: [[묶음, 이름, 읽을 글], ...]. now: 하던 말을 끊고 바로, skip: 다른 말이 나오고 있으면 하지 않음
 function say(list, o = {}) {
-  if (o.skip && queued) return Promise.resolve(false); if (o.now) hush(); const my = gen; queued++;
+  if (o.skip && queued) return Promise.resolve(false); if (o.now) hush(); const my = gen; queued++; quiet();
   const job = line.then(async () => { for (const [p, k, t] of list) { if (my !== gen) return false; const b = await clip(p, k).catch(() => null); if (my !== gen) return false; await (b ? play(b, o) : device(t, o)); } return true; });
-  line = job.catch(() => {}).then(() => { queued--; }); return job;
+  line = job.catch(() => {}).then(() => { queued--; quiet(); }); return job;
 }
 
 // ---------- 효과음 ----------
@@ -41,9 +53,16 @@ const sfx = {
   gust: () => { noise(1300, 420, 1300, 2.4, .4, 'bandpass', 0, .3); }, blades: () => [0, .14, .28].forEach(d => noise(170, 6200, 1500, 1.4, .26, 'bandpass', d)), arrows: () => [0, .06, .12, .18].forEach(d => noise(200, 3600, 900, 2.5, .2, 'bandpass', d)),
   beam: () => { tone(420, 1500, 420, 'triangle', .13); tone(840, 2600, 420, 'sine', .08, .05); }, wave: () => [0, .1, .2].forEach((d, i) => tone(440 + i * 110, 660 + i * 110, 260, 'sine', .12, d)), orbs: () => tone(880, 1320, 120, 'triangle', .1),
   dash: () => noise(420, 300, 1700, 1.2, .34, 'bandpass', 0, .2), spikes: () => { noise(420, 260, 90, .7, .5, 'lowpass'); tone(80, 160, 260, 'square', .06); }, rocks: () => noise(300, 420, 120, .7, .4, 'lowpass', .05), stamp: () => tone(90, 60, 340, 'sine', .2),
+  burn: () => { noise(1400, 380, 1300, .5, .42, 'bandpass', 0, .14); noise(1300, 180, 90, .6, .34, 'lowpass', .2, .1); for (let i = 0; i < 9; i++) noise(45, 2600 + i * 240, 1500, 2, .2, 'bandpass', .4 + i * .09 + Math.random() * .05); }, dirt: () => { for (let i = 0; i < 7; i++) { noise(150, 520, 130, .7, .4, 'lowpass', .38 + i * .075); tone(120 - i * 6, 58, 130, 'sine', .16, .38 + i * .075); } },
+  flood: () => { noise(1500, 260, 1500, .5, .46, 'bandpass', 0, .5); noise(1400, 500, 180, .7, .36, 'lowpass', .3, .2); }, ice: () => { noise(260, 6800, 2600, 1.2, .24); for (let i = 0; i < 7; i++) tone(1900 + i * 310, 1700 + i * 300, 240, 'sine', .055, i * .045); tone(170, 80, 260, 'square', .05); },
+  night: () => { tone(220, 55, 900, 'sine', .24); noise(700, 300, 90, .7, .3, 'lowpass', 0, .2); [.42, .52, .62].forEach(d => noise(150, 6200, 1500, 1.4, .24, 'bandpass', d)); }, shrink: () => { tone(900, 180, 620, 'triangle', .16); tone(1350, 260, 620, 'sine', .08, .05); },
+  toss: h => { for (let i = 0; i < Math.min(8, h?.arg || 5); i++) { noise(120, 900, 1900, 1.6, .16, 'bandpass', i * .08); tone(300 + i * 25, 150, 110, 'triangle', .13, .38 + i * .08); } }, shower: () => { for (let i = 0; i < 12; i++) tone(1500 + Math.random() * 1100, 800, 130, 'sine', .055, .1 + i * .045); noise(700, 3200, 900, 1, .14, 'bandpass', 0, .2); },
+  ram: h => { for (let i = 0; i < 6; i++) tone(105, 62, 80, 'sine', .3, i * .07); noise(480, 260, 1300, 1, .3, 'bandpass', 0, .3); if (/[車汽買運急]/.test(h?.char)) [0, .16].forEach(d => tone(392, 392, 130, 'square', .05, d)); }, fall: () => { tone(980, 120, 400, 'sine', .16); noise(400, 1700, 260, .9, .2, 'bandpass'); tone(82, 30, 700, 'sine', .5, .4); noise(420, 420, 80, .6, .5, 'lowpass', .4); },
+  grow: () => { noise(420, 260, 90, .7, .46, 'lowpass'); [0, .06, .12, .18].forEach((d, i) => tone(230 + i * 70, 420 + i * 120, 170, 'triangle', .1, d)); }, shine: () => { [523, 784, 1047, 1568].forEach((f, i) => tone(f, f * 1.01, 520, 'sine', .08, i * .06)); tone(500, 2400, 560, 'triangle', .08, .24); }, sing: () => [523, 659, 784, 1047, 784].forEach((f, i) => tone(f, f, 200, 'triangle', .12, i * .085)),
+  clone: () => { [0, .12, .24].forEach(d => noise(180, 700, 2200, 1.4, .22, 'bandpass', d)); tone(300, 620, 260, 'triangle', .1); }, down: () => { boom(1.5); [660, 880].forEach((f, i) => tone(f, f, 200, 'triangle', .12, .1 + i * .1)); },
   hit: big => { boom(big ? 1.7 : 1); }, hurt: () => { boom(1.1); tone(240, 120, 260, 'sawtooth', .07); }, clang: () => { tone(1500, 1180, 260, 'triangle', .13); tone(2240, 1900, 200, 'sine', .08); noise(90, 5000, 2600, 1, .2); },
   coin: () => { tone(1240, 1240, 70, 'square', .035); tone(1660, 1660, 190, 'square', .035, .06); }, buy: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, 240, 'triangle', .13, i * .08)), heal: () => [660, 880, 1100].forEach((f, i) => tone(f, f * 1.04, 220, 'sine', .11, i * .07)),
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 280, 'triangle', .15, i * .12)), lose: () => [392, 349, 294].forEach((f, i) => tone(f, f * .97, 320, 'triangle', .12, i * .18))
 };
-window.Voice = { say, hush, load, sfx, busy: () => queued > 0, state: () => ({ audio: ac?.state, packs: Object.keys(packs), clips: bufs.size, fails }) };
+window.Voice = { say, hush, load, sfx, music, volume, busy: () => queued > 0, state: () => ({ audio: ac?.state, song: playing, on: !!deck, gain: deck?.v.gain.value, packs: Object.keys(packs), clips: bufs.size, fails }) };
 })();

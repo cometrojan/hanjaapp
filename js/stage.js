@@ -6,12 +6,12 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rnd = (a, b) => a + Math.random() * (b - a), mix = (a, b, t) => a + (b - a) * t, lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = p => 1 - (1 - p) ** 3, TAU = Math.PI * 2;
 let W = 0, H = 0, dpr = 1, topDpr = 1.75, bg = null, mode = 'home', skin = 'dark', now = 0, last = 0, slow = 0, shake = 0, flash = 0;
-let parts = [], anims = [], tops = [], art = {}, img = {}, strokes = {}, gear = { weapon: null, ally: null }, charge = null;
+let parts = [], anims = [], tops = [], art = {}, img = {}, strokes = {}, gear = { weapon: null, ally: null }, charge = null, line = [], foeId = '';   // line: 뒤에서 기다리는 악당들
 // x, y: 자리, r: 크기, t로 시작하는 값은 옮겨 갈 자리. side: 바라보는 쪽
-const actor = side => ({ side, x: 0, y: 0, r: 0, tx: 0, ty: 0, tr: 0, show: 1, hit: 0, knock: 0, sink: 0, away: 0, lunge: 0, wet: 0 });
+const actor = side => ({ side, x: 0, y: 0, r: 0, tx: 0, ty: 0, tr: 0, show: 1, hit: 0, knock: 0, sink: 0, away: 0, lunge: 0, wet: 0, after: {} });   // after: 불타기, 흙투성이 같은 상태가 남은 시간
 const foe = actor(-1), hero = Object.assign(actor(1), { swing: 0, aura: '#2fb4ff' });
 const at = (c, x, y) => ({ x: c.x + x * c.r, y: c.y + y * c.r });
-const head = c => c === foe ? at(c, -.2, -1.02) : at(c, 0, -1.2), body = c => c === foe ? at(c, -.05, -.08) : at(c, -.02, -.3), hand = c => c === foe ? at(c, -.97, -.12) : at(c, .88, -1);
+const head = c => c === foe ? at(c, -.12, -1.02) : at(c, .1, -1.05), body = c => c === foe ? at(c, -.05, -.08) : at(c, -.02, -.3), hand = c => c === foe ? at(c, -.97, -.15) : at(c, .9, .42);
 const ground = c => c.y + c.r * 1.28;
 
 // ---------- 배경 (크기나 악당이 바뀔 때 한 번만 그림) ----------
@@ -19,9 +19,14 @@ const PAL = {
   dark: { sky: ['#0b5a68', '#4bb0a9', '#fbe3b0'], sun: '#fff1c9', hills: [['#7cc3ba', '#d9e6c4'], ['#3f938f', '#a9d2bd'], ['#1b626a', '#5fa79f'], ['#0b3f4a', '#176069']], floor: ['#0a3943', '#041d23'] },
   ice: { sky: ['#123a6b', '#4f93c9', '#dff3ff'], sun: '#ffffff', hills: [['#a9cfe6', '#e9f7ff'], ['#6fa6cf', '#cfe8f7'], ['#2f6696', '#8fc0de'], ['#143f6b', '#3a78a8']], floor: ['#103457', '#071a2e'] },
   fire: { sky: ['#3b0f1c', '#b23a24', '#ffd08a'], sun: '#ffe9b0', hills: [['#d77a4f', '#f7c489'], ['#a3432f', '#e59a68'], ['#5e1f22', '#a8503a'], ['#341016', '#6b2a24']], floor: ['#2c0c12', '#14060a'] },
-  gold: { sky: ['#14143a', '#574a8c', '#ffdf9a'], sun: '#ffd45e', hills: [['#8f82b5', '#f0d7a8'], ['#5c5190', '#b7a2b4'], ['#2e2a5c', '#6f6398'], ['#17153a', '#3a3468']], floor: ['#121030', '#080716'] }
+  gold: { sky: ['#14143a', '#574a8c', '#ffdf9a'], sun: '#ffd45e', hills: [['#8f82b5', '#f0d7a8'], ['#5c5190', '#b7a2b4'], ['#2e2a5c', '#6f6398'], ['#17153a', '#3a3468']], floor: ['#121030', '#080716'] },
+  rock: { sky: ['#4a2a1a', '#c08a4c', '#ffe9bd'], sun: '#fff3cf', hills: [['#d9b27c', '#f6e2b8'], ['#a97a48', '#dcb98a'], ['#6b4527', '#b18552'], ['#3c2414', '#75502f']], floor: ['#33200f', '#160c05'] },
+  swamp: { sky: ['#0c2f22', '#3c8c5a', '#e4f0a8'], sun: '#f4ffc4', hills: [['#86b878', '#dbe9a6'], ['#47885a', '#a4c987'], ['#1d5640', '#5f9a68'], ['#0b3326', '#276048']], floor: ['#0a2a1e', '#04140e'] },
+  twin: { sky: ['#1c0d3d', '#7b3fb0', '#ffc9e6'], sun: '#ffe3f4', hills: [['#b98ad0', '#f3cfe6'], ['#7f52a8', '#cb9fd0'], ['#45276f', '#8a5aa8'], ['#231242', '#533078']], floor: ['#1a0c33', '#0a0418'] },
+  violet: { sky: ['#160a2e', '#5b2a86', '#ff9fb4'], sun: '#ffd9dc', hills: [['#a06a9e', '#f0b8c4'], ['#6b3b80', '#b9789c'], ['#3b1d58', '#77457f'], ['#1d0d33', '#46265c']], floor: ['#170a2a', '#090312'] },
+  ghost: { sky: ['#0a1230', '#33508c', '#c6d6f2'], sun: '#f4f8ff', hills: [['#7f95c2', '#d3def2'], ['#4c639a', '#9db1d8'], ['#26386c', '#6076a8'], ['#101d42', '#32467a']], floor: ['#0d1836', '#050a1a'] }
 };
-const DYE = { ice: ['#4cc4ff', .9], fire: ['#ff4a12', .85], gold: ['#ffbf1f', .9] };
+const MIST = { dark: '#08181d', ice: '#8fdcff', fire: '#ff7a2a', gold: '#ffd24a', rock: '#a57c4c', swamp: '#5fd06a', twin: '#b06aff', violet: '#8a4dff', mask: '#08181d', ghost: '#dfe9ff', 'imp-blue': '#4fc4e0', 'imp-red': '#ff5a5a' };
 function ridge(c, base, amp, seed, [top, bottom]) {
   const step = Math.max(6, W / 160), gr = c.createLinearGradient(0, base - amp, 0, base + amp * 1.3);
   gr.addColorStop(0, top); gr.addColorStop(1, bottom); c.beginPath(); c.moveTo(0, H);
@@ -32,7 +37,7 @@ function ridge(c, base, amp, seed, [top, bottom]) {
   c.lineTo(W, H); c.fillStyle = gr; c.fill();
 }
 function paintBg() {
-  const P = PAL[skin], L = place(); bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
+  const P = PAL[skin] || PAL.dark, L = place(); bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
   const c = bg.getContext('2d'); c.scale(dpr, dpr);
   const sky = c.createLinearGradient(0, 0, 0, H * .75); P.sky.forEach((s, i) => sky.addColorStop([0, .45, 1][i], s)); c.fillStyle = sky; c.fillRect(0, 0, W, H);
   const sx = L.foe[0], sy = L.foe[1] - L.foe[2] * .2, sr = L.foe[2] * 1.75, halo = c.createRadialGradient(sx, sy, sr * .7, sx, sy, sr * 2.2);
@@ -89,27 +94,30 @@ function dye(im, col, a) { // 그림의 모양과 명암은 두고 색만 바꾼
 const drawImg = (im, h) => { const w = h * im.width / im.height; g.drawImage(im, -w / 2, -h / 2, w, h); };
 function shadow(c, w, a) { g.save(); g.globalAlpha = a; g.translate(c.x, ground(c)); g.scale(1, .2); g.drawImage(glow('#02161b'), -c.r * w, -c.r * w, c.r * w * 2, c.r * w * 2); g.restore(); }
 function drawFoe() {
-  if (foe.show <= 0) return; const r = foe.r, bob = calm ? 0 : Math.sin(now * 1.7) * r * .045, c = { dark: '#08181d', ice: '#8fdcff', fire: '#ff7a2a', gold: '#ffd24a' }[skin];
-  if (!calm && Math.random() < .6 && foe.show > .5) puff(foe.x + rnd(-.5, .7) * r, foe.y + rnd(.5, 1.25) * r, { vx: rnd(-20, 20), vy: rnd(-70, -25), r: rnd(.14, .34) * r, life: rnd(.8, 1.4), col: c, kind: skin === 'dark' ? 'smoke' : 'glow', grow: 14 });
-  shadow(foe, 1.05, .45 * foe.show);
-  const x = foe.x + (foe.knock * .34 - foe.lunge * .34) * r + foe.away * W * .6, y = foe.y + bob + foe.sink * r * 1.5 + foe.lunge * r * .12, im = foe.hit > .05 && img.foeHit || img.foe; if (!im) return;
-  g.save(); g.translate(x, y); g.rotate(foe.knock * .13 - foe.lunge * .1 + foe.sink * .6); const s = 1 + (calm ? 0 : Math.sin(now * 2.3) * .012) + foe.lunge * .1; g.scale(s, s); g.globalAlpha = foe.show; drawImg(im, r * 2.7);
+  if (foe.show <= 0) return; const r = foe.r, bob = calm ? 0 : Math.sin(now * 1.7) * r * .045, c = MIST[foeId] || MIST.dark, stiff = magic.still(foe);
+  if (!calm && Math.random() < .6 && foe.show > .5) puff(foe.x + rnd(-.5, .7) * r, foe.y + rnd(.5, 1.25) * r, { vx: rnd(-20, 20), vy: rnd(-70, -25), r: rnd(.14, .34) * r, life: rnd(.8, 1.4), col: c, kind: ['dark', 'rock', 'mask'].includes(foeId) ? 'smoke' : 'glow', grow: 14 });
+  drawLine(); shadow(foe, 1.05, .45 * foe.show); magic.behind(foe);
+  const x = foe.x + (foe.knock * .34 - foe.lunge * .34) * r + foe.away * W * .6, y = foe.y + (stiff ? 0 : bob) + foe.sink * r * 1.5 + foe.lunge * r * .12, im = foe.hit > .05 && img.foeHit || img.foe; if (!im) return;
+  g.save(); g.translate(x, y); g.rotate(foe.knock * .13 - foe.lunge * .1 + foe.sink * .6); const s = (1 + (calm || stiff ? 0 : Math.sin(now * 2.3) * .012) + foe.lunge * .1) * magic.size(foe), q = magic.squash(foe); if (q < 1) g.translate(0, r * 1.3 * (1 - q)); g.scale(s * (2 - q), s * q); g.globalAlpha = foe.show; drawImg(im, r * 2.7); magic.skin(foe, img.foe, c => drawImg(c, r * 2.7));
   if (foe.wet > 0 && img.foeWet) { g.globalAlpha = foe.show * Math.min(1, foe.wet) * .62; drawImg(img.foeWet, r * 2.7); }
   if (foe.hit > 0) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = foe.hit * .7; g.drawImage(glow('#ffffff'), -1.6 * r, -1.6 * r, 3.2 * r, 3.2 * r); }
-  g.restore();
+  g.restore(); if (foe.show > .5) magic.front(foe);
   if (foe.wet > 0 && !calm && Math.random() < .5) { const h = head(foe); puff(h.x + rnd(-.6, .7) * r, h.y + rnd(.2, 1.3) * r, { vy: 60, g: 700, r: rnd(3, 6), life: .6, col: '#3fb6ff', kind: 'drop' }); }
+}
+function drawLine() { // 다음 차례를 기다리는 악당들은 뒤에 작고 어둡게 보인다
+  if (mode !== 'battle') return; line.forEach((id, i) => { const im = pics[id]?.img; if (!im?.width) return; const r = foe.r, h = r * (1.15 - i * .15), w = h * im.width / im.height, x = foe.tx + r * (.98 - i * .62), y = foe.ty - r * (1 + i * .12) + (calm ? 0 : Math.sin(now * 1.9 + i * 2) * r * .05); g.save(); g.globalAlpha = .92; g.drawImage(magic.coat(im, 'shade'), x - w / 2, y - h / 2, w, h); g.restore(); });
 }
 function drawHero() {
   if (!img.hero) return; const r = hero.r, bob = calm ? 0 : Math.sin(now * 2.1 + 1) * r * .022;
   shadow(hero, 1, .5); g.save(); g.translate(hero.x, ground(hero) - r * .06); g.scale(1, .24); g.lineWidth = r * .06;
   for (const [k, sp] of [[1.05, .5], [.8, -.8]]) { g.strokeStyle = k > 1 ? hero.aura : '#ffffff'; g.globalAlpha = .8; g.setLineDash([r * .42 * k, r * .16]); g.lineDashOffset = -now * r * sp; g.beginPath(); g.arc(0, 0, r * k, 0, 7); g.stroke(); }
-  g.restore();
-  const atk = hero.swing > .05 && img.heroAtk, im = atk || img.hero;
-  g.save(); g.translate(hero.x + (Math.max(0, hero.swing) * .24 - hero.knock * .3) * r, hero.y + bob); g.rotate(hero.swing * .1 - hero.knock * .14); drawImg(im, r * 2.6);
+  g.restore(); magic.behind(hero);
+  const atk = hero.swing > .05 && img.heroAtk, im = atk || img.hero, hs = magic.size(hero), hq = magic.squash(hero);
+  g.save(); g.translate(hero.x + (Math.max(0, hero.swing) * .24 - hero.knock * .3) * r, hero.y + bob); g.rotate(hero.swing * .1 - hero.knock * .14); g.translate(0, r * 1.3 * (1 - hs * hq)); g.scale(hs * (2 - hq), hs * hq); drawImg(im, r * 2.6); if (!atk) magic.skin(hero, img.hero, c => drawImg(c, r * 2.6));
   if (hero.wet > 0) { g.globalAlpha = Math.min(1, hero.wet) * .55; drawImg(img.heroWet, r * 2.6); g.globalAlpha = 1; }
   if (hero.hit > 0) { g.globalAlpha = hero.hit * .8; drawImg(img.heroHurt, r * 2.6); g.globalAlpha = 1; }
-  g.restore();
-  if (!calm && Math.random() < .3) { const h = hand(hero); puff(h.x + hero.swing * r * .3, h.y, { vy: rnd(-46, -14), vx: rnd(-14, 14), r: rnd(6, 14), col: hero.aura }); }
+  g.restore(); magic.front(hero);
+  if (!calm && Math.random() < .3) { const h = hero.swing > .05 ? hand(hero) : at(hero, -.15, .47); puff(h.x, h.y, { vy: rnd(-46, -14), vx: rnd(-14, 14), r: rnd(6, 14), col: hero.aura }); }
 }
 
 // ---------- 무기와 부하: 그림이 없으면 한자를 새긴 금속 메달 ----------
@@ -254,17 +262,20 @@ const FX = {
   }) }
 };
 
+const magic = Magic({ g, rnd, mix, lim, ease, TAU, puff, burst, run, glow, poly, glyph, head, body, hand, ground, calm, img, hero, foe, get now() { return now; }, get W() { return W; }, get H() { return H; } });
+Object.assign(FX, magic.FX);
+
 function strike(B, h, dmg, final) {
   const b = body(B); shake = calm ? 0 : final ? 24 : B === hero ? 12 : 7 + Math.min(12, dmg * 1.4);
   burst(b.x, b.y, final ? 110 : 20 + Math.min(50, dmg * 6), h.fx === 'pour' ? ['#8bd6ff', '#38aefc', '#ffffff'] : [h.color, h.light, '#ffffff'], B.r * (final ? 7 : 4.4), h.fx === 'pour' ? { kind: 'drop', r: B.r * .045, g: 900 } : {});
-  run(460, p => { B.hit = 1 - p; B.knock = Math.sin(p * Math.PI); });
-  if (h.fx !== 'pour') run(480, p => { g.save(); g.globalAlpha = 1 - p; g.strokeStyle = h.light; g.lineWidth = B.r * .2 * (1 - p); g.beginPath(); g.arc(b.x, b.y, B.r * (.5 + ease(p) * 1.7), 0, 7); g.stroke(); g.restore(); });
+  magic.hit(B, h); run(460, p => { B.hit = 1 - p; B.knock = Math.sin(p * Math.PI); });
+  if (!['pour', 'flood'].includes(h.fx)) run(480, p => { g.save(); g.globalAlpha = 1 - p; g.strokeStyle = h.light; g.lineWidth = B.r * .2 * (1 - p); g.beginPath(); g.arc(b.x, b.y, B.r * (.5 + ease(p) * 1.7), 0, 7); g.stroke(); g.restore(); });
   pop(B, '-' + dmg, 0, 0, .62 + Math.min(.5, dmg * .035), B === hero ? '#ff8a6b' : '#ffffff');
 }
 // by: 'hero' | 'foe', hs: 한자 한 개나 두 개, o: { hits: [글자마다 피해], word: 단어 읽기, extra: [[무기나 부하, 피해]], final, onHit(피해, 종류) }
 async function cast(by, hs, o) {
   const A = by === 'hero' ? hero : foe, B = A === hero ? foe : hero, n = hs.length, s = (A === hero ? foe.r * (n > 1 ? 1.35 : 1.75) : foe.r * 1.3), spotOf = i => A === hero ? { x: hero.x + hero.r * .35 + (n > 1 ? (i - .5) * s * 1.02 : 0), y: hero.y - hero.r * 1.55 } : { x: Math.max(s * .5, foe.x - foe.r * 1.06), y: foe.y - foe.r * .85 };
-  if (A === hero) hero.aura = hs[0].color; else charge = null;
+  if (A === hero) hero.aura = hs[0].color; else charge = null; hs.forEach(magic.ready);
   if (o.shout) pop(hero, o.shout + '!', .4, -.35 - (s * .5 + hero.r * .35) / hero.r, n > 1 ? .62 : .4, '#ffe27a', 1500);
   await run(n > 1 ? 620 : 440, p => { const e = ease(lim(p * 1.7)); hs.forEach((h, i) => { const c = spotOf(i); glyph(h.char, c.x, c.y, s * (.45 + e * .55), h.light, h.color); }); if (A === hero) hero.swing = -p * .55; else foe.lunge = -p * .35; });
   const act = A === hero ? 'swing' : 'lunge', from = A[act]; run(200, p => { A[act] = mix(from, .95, ease(p)); }).then(() => run(420, p => { A[act] = .95 * (1 - p); }));
@@ -292,7 +303,7 @@ function frame(ts) {
   const gapMs = ts - last, dt = Math.min(.05, gapMs / 1000 || 0); last = ts; now += dt;
   if (gapMs > 26 && gapMs < 200) slow++; else slow = Math.max(0, slow - .4); if (slow > 90 && topDpr > 1) { slow = 0; topDpr = topDpr > 1.3 ? 1.25 : 1; layout(); } // 느린 기기에서는 그림을 조금 거칠게
   const on = !document.hidden && !['cards', 'shop'].includes(document.body.dataset.screen), k = 1 - .002 ** dt;
-  for (const c of [foe, hero]) { c.x += (c.tx - c.x) * k; c.y += (c.ty - c.y) * k; c.r += (c.tr - c.r) * k; if (c.wet > 0) c.wet = Math.max(0, c.wet - dt); }
+  for (const c of [foe, hero]) { c.x += (c.tx - c.x) * k; c.y += (c.ty - c.y) * k; c.r += (c.tr - c.r) * k; if (c.wet > 0) c.wet = Math.max(0, c.wet - dt); magic.tick(c, dt); }
   g.setTransform(1, 0, 0, 1, 0, 0); if (on && bg) g.drawImage(bg, 0, 0);
   shake *= .001 ** dt; g.setTransform(dpr, 0, 0, dpr, rnd(-shake, shake) * dpr, rnd(-shake, shake) * dpr);
   if (on) { for (const p of parts) if (p.kind === 'smoke') drawPart(p); g.globalAlpha = 1; drawFoe(); drawHero(); drawGear(); }
@@ -305,18 +316,27 @@ function frame(ts) {
   g.globalAlpha = 1; requestAnimationFrame(frame);
 }
 const load = src => new Promise(r => { if (!src) return r(null); const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
-function dress(s) { // 악당에 맞춰 색을 바꾼다
-  skin = s; const d = DYE[s], pick = art.bosses?.[s]; img.foe = pick?.im || (d ? dye(img.foe0, ...d) : img.foe0); img.foeHit = pick ? pick.hit || pick.im : d ? dye(img.foeHit0, ...d) : img.foeHit0; img.foeWet = dye(img.foe0, '#1d9bff', 1);
+const pics = {};
+function dress(s) { // 악당 그림을 바꾼다
+  foeId = s; const p = pics[s] || pics.dark; img.foe = p.img?.width ? p.img : pics.dark.img; img.foeHit = p.hit?.width ? p.hit : img.foe; img.foeWet = dye(img.foe, '#1d9bff', 1);
+  if (!p.img?.width) p.ready?.then(() => { if (foeId === s && p.img?.width) dress(s); });   // 아직 내려받는 중이면 다 받은 뒤 바꾼다
 }
+const reset = c => Object.assign(c, { show: 1, hit: 0, knock: 0, sink: 0, away: 0, lunge: 0, wet: 0, after: {} });
+const enter = () => run(520, p => { foe.show = p; foe.away = (1 - ease(p)) * .5; });
 const api = window.Stage = {
   async init(a, s, items) {
-    art = a; strokes = s; [img.hero, img.heroAtk, img.foe0, img.foeHit0] = await Promise.all([a.hero, a.heroAttack, a.foe, a.foeHit].map(load)); img.heroHurt = dye(img.hero, '#ff1f0a', 1); img.heroWet = dye(img.hero, '#1d9bff', 1);
-    await Promise.all([...Object.values(a.bosses || {}).flatMap(b => [load(b.img).then(i => b.im = i), load(b.hitImg).then(i => b.hit = i)]), ...items.map(it => load(a.items?.[it.id]).then(i => it.im = i)), document.fonts?.load('900 40px "Han Text"', items.map(i => i.face).join('')).catch(() => {})]);
+    art = a; strokes = s; const d = pics.dark = {}; [img.hero, img.heroAtk, d.img, d.hit] = await Promise.all([a.hero, a.heroAttack, a.foe, a.foeHit].map(load)); for (const [id, b] of Object.entries(a.bosses || {})) { const p = pics[id] = {}; p.ready = Promise.all([load(b.img).then(i => p.img = i), load(b.hitImg).then(i => p.hit = i)]); } img.heroHurt = dye(img.hero, '#ff1f0a', 1); img.heroWet = dye(img.hero, '#1d9bff', 1);
+    await Promise.all([...items.map(it => load(a.items?.[it.id]).then(i => it.im = i)), document.fonts?.load('900 40px "Han Text"', items.map(i => i.face).join('')).catch(() => {})]);
     dress('dark'); layout(); addEventListener('resize', layout); requestAnimationFrame(frame);
   },
-  scene(m, s = 'dark') { mode = m; charge = null; for (const c of [foe, hero]) Object.assign(c, { show: 1, hit: 0, knock: 0, sink: 0, away: 0, lunge: 0, wet: 0 }); hero.swing = 0; if (s !== skin) dress(s); settle(true); paintBg(); if (m === 'battle') return run(520, p => { foe.show = p; foe.away = (1 - ease(p)) * .5; }); },
+  // 악당 이름을 차례대로 준다. 맨 뒤가 우두머리이고 배경도 우두머리를 따른다
+  scene(m, ids = ['dark']) { mode = m; charge = null; line = ids.slice(1); skin = ids[ids.length - 1]; for (const c of [foe, hero]) reset(c); hero.swing = 0; if (ids[0] !== foeId) dress(ids[0]); settle(true); paintBg(); if (m === 'battle') return enter(); },
+  async next(id) { // 쓰러진 악당이 물러나고 다음 악당이 앞으로 나온다
+    charge = null; const b = body(foe); for (let i = 0; i < 2; i++) { burst(b.x + rnd(-.6, .6) * foe.r, b.y + rnd(-.6, .6) * foe.r, 34, ['#ffcf4a', '#ffffff', MIST[foeId] || '#ff7a4a'], foe.r * 4.4); foe.hit = 1; shake = calm ? 0 : 8; await wait(120); }
+    await run(480, p => { foe.sink = p; foe.show = 1 - p; }); reset(foe); foe.show = 0; line = line.slice(1); await pics[id]?.img?.decode?.().catch(() => {}); dress(id); await enter();
+  },
   settle: () => settle(false), cast, coins, medal,
-  aura(c) { hero.aura = c; }, gear(w, a) { gear = { weapon: w, ally: a }; for (const i of [w, a]) if (i) i.busy = false; },
+  aura(c) { hero.aura = c; }, after: () => ({ ...foe.after, wet: foe.wet }), gear(w, a) { gear = { weapon: w, ally: a }; for (const i of [w, a]) if (i) i.busy = false; },
   charge(h, q) { charge = h ? { h, q } : null; },
   heal(n) { const b = body(hero); burst(b.x, b.y, 26, ['#7dffb0', '#ffffff'], hero.r * 2, { g: -200 }); return pop(hero, '+' + n, 0, 0, .55, '#8dffb4'); },
   block(n) { const b = body(hero); run(520, p => { g.save(); g.globalAlpha = 1 - p; g.strokeStyle = '#8fe3ff'; g.fillStyle = '#8fe3ff33'; g.lineWidth = hero.r * .08; g.beginPath(); g.arc(b.x, b.y, hero.r * (1.1 + p * .2), 0, TAU); g.fill(); g.stroke(); g.restore(); }); return pop(hero, `${n} 막음`, .3, .5, .34, '#bff0ff'); },

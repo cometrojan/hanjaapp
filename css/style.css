@@ -47,6 +47,7 @@ button:disabled{cursor:default}
 .who{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;background:var(--deep);color:#fff;border-radius:16px;padding:8px 14px 12px;font-size:18px}
 .who b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who span{font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+.who.foe{grid-template-columns:auto minmax(0,1fr) auto}.who em{font-style:normal;font-weight:700;font-size:14px;color:#ffd98a;white-space:nowrap}
 .hp{grid-column:1/-1;height:14px;border-radius:7px;background:#02161b;overflow:hidden}
 .hp i{display:block;height:100%;width:100%;border-radius:7px;background:#37a6ff;transition:width .5s cubic-bezier(.2,.9,.3,1)}
 .foe .hp{transform:scaleX(-1)}
@@ -86,11 +87,6 @@ button:disabled{cursor:default}
 .board .pad{position:absolute;inset:0;touch-action:none;cursor:crosshair}
 .board.miss{animation:miss .28s}
 @keyframes miss{25%{transform:translateX(-9px)}50%{transform:translateX(8px)}75%{transform:translateX(-5px)}}
-.picks{position:absolute;inset:0;background:#fbfaf4f2;border-radius:26px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:center;gap:14px;padding:18px;z-index:2}
-.picks p{grid-column:1/-1;text-align:center;font-size:26px;font-weight:800}
-.picks button:not(.tile){background:#fff;border:3px solid var(--blue);border-radius:20px;padding:8px 4px 12px;font-weight:700;font-size:19px;line-height:1.3}
-.picks button b{display:block;font-size:clamp(52px,9vmin,84px);line-height:1.15}
-.picks .tile{grid-column:1/-1;justify-self:center;background:var(--paper2)}
 .tools{display:flex;align-items:stretch;gap:10px;margin-top:6px}
 .wordbtn{margin-left:auto}
 [data-mode=free] .lesson,[data-mode=lesson] .free,[data-mode=lesson] #idea{display:none}
@@ -132,14 +128,24 @@ button:disabled{cursor:default}
 .tabs{display:flex;gap:8px;margin-left:auto;overflow-x:auto}
 .tabs button{background:#0a4651;color:#fff;border-radius:14px;padding:8px 16px;font-weight:700;white-space:nowrap}
 .tabs button[aria-pressed=true]{background:var(--gold);color:var(--ink)}
-.cardwrap{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) min(47vw,calc(100dvh - 380px));gap:26px;padding-top:14px}
+.cardwrap{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:22px;padding-top:14px}
 .deck{display:grid;grid-auto-rows:max-content;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:14px;align-content:start;overflow:auto;padding:4px 4px 10px;touch-action:pan-y}
 .deck button{background:var(--paper);border-radius:20px;padding:10px 4px;font-size:17px;font-weight:700;line-height:1.35;box-shadow:0 5px 0 #063a43}
 .deck button b{display:block;font-size:56px;line-height:1.15;font-weight:700}
 .deck button[aria-pressed=true]{background:var(--gold)}
-.study{display:flex;flex-direction:column;gap:12px}
+.study{display:flex;flex-direction:column;gap:14px;overflow:auto}
 .study .board{box-shadow:none}
-.word{color:#fff;font-size:17px;font-weight:600;line-height:1.45;white-space:pre-line}
+.cardmain{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:start}
+.draw{width:min(33vw,calc(100dvh - 310px));display:grid;gap:14px}
+.words h3{color:#fff;font-size:20px;line-height:1.2;margin-bottom:10px}
+#cWords{display:grid;gap:10px}
+#cWords button{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:0 12px;text-align:left;background:var(--paper);border-radius:16px;padding:7px 16px 9px;box-shadow:0 4px 0 #063a43}
+#cWords button:active{transform:translateY(3px);box-shadow:0 1px 0 #063a43}
+#cWords b{font-size:31px;line-height:1.25;font-weight:700;white-space:nowrap}
+#cWords i{font-style:normal;color:var(--seal)}
+#cWords strong{font-size:21px;font-weight:800;white-space:nowrap}
+#cWords small{grid-column:1/-1;font-size:16px;font-weight:600;line-height:1.35;color:#3d5257}
+.note{color:#fff;font-size:16px;font-weight:600;margin-top:12px}
 
 dialog{border:0;border-radius:28px;background:var(--paper);color:var(--ink);padding:28px;width:min(680px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}
 dialog::backdrop{background:#02161bcc}
@@ -170,7 +176,8 @@ input:not([type=checkbox]),textarea,select{font:inherit;font-size:18px;width:100
   .cardwrap{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:14px}
   .deck{display:flex;overflow-x:auto;touch-action:pan-x}
   .deck button{flex:none;width:92px;font-size:15px}.deck button b{font-size:44px}
-  .study{width:min(100%,calc(100dvh - 500px));min-width:min(100%,260px);margin:0 auto}
+  .cardmain{grid-template-columns:minmax(0,1fr);justify-items:center}.draw{width:min(100%,max(250px,calc(100dvh - 720px)))}.draw .row{justify-content:center}
+  .words{width:100%}#cWords{grid-template-columns:1fr 1fr}
 }
 @media(orientation:landscape) and (max-height:640px){
   #battle{--side:min(47vw,calc(100dvh - 204px))}
@@ -178,13 +185,13 @@ input:not([type=checkbox]),textarea,select{font:inherit;font-size:18px;width:100
 }
 @media(max-width:480px){
   .hometext{grid-template-columns:1fr 1fr;justify-content:stretch;gap:12px;padding:0 0 1vh}.hometext h1{font-size:76px}.hometext>p{font-size:19px;margin:0}.hometext .big{font-size:25px;padding:16px 16px 10px}.hometext .big small{font-size:14px}
-  .shelf{grid-template-columns:1fr 1fr;gap:10px}.sheet{padding:24px 20px}.tabs{margin-left:0}
+  .shelf{grid-template-columns:1fr 1fr;gap:10px}.sheet{padding:24px 20px}.tabs{margin-left:0}#cWords{grid-template-columns:1fr}
 }
 @media(max-width:480px),(orientation:landscape) and (max-height:640px){
   .hun{font-size:44px}.ask{padding-left:16px}.mean,.msg{font-size:15px}
   .tools{gap:7px}.score{padding:8px 9px;gap:0}.score i{width:13px;height:13px}.score span{margin-left:4px;font-size:16px}
   .hint,.tile,.wordbtn{font-size:16px;padding:10px 11px}.fire{font-size:22px;padding:12px 4px 5px}.tools .icon{width:48px;height:48px}
   .who{font-size:15px;padding:6px 10px 9px}.who span{font-size:13px}.bar h2{font-size:26px}.tabs button{padding:6px 12px}
-  .cap{font-size:17px}.picks{gap:8px;padding:10px}.picks p{font-size:19px}
+  .cap{font-size:17px}
 }
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}}

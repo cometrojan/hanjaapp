@@ -32,7 +32,7 @@
   </header>
   <div class="hometext">
     <h1>한획</h1>
-    <p id="hello">한자를 써서 마왕을 물리쳐요</p>
+    <p id="hello">한 획씩 써서 마왕을 물리쳐요</p>
     <button class="big" id="play">오늘의 수업<small id="lvLesson"></small></button>
     <button class="big blue" id="playFree">자유 대결<small id="lvFree"></small></button>
     <div class="row"><button class="tile" id="toShop">무기와 부하</button><button class="tile" id="toCards">글자 카드</button></div>
@@ -44,7 +44,7 @@
     <button class="icon goHome" aria-label="홈으로"><svg><use href="#iHome"/></svg></button>
     <div class="bars">
       <div class="who me"><b id="meName">나</b><span id="meNum"></span><div class="hp"><i id="meBar"></i></div></div>
-      <div class="who foe"><b id="foeName">검은 마왕</b><span id="hpNum"></span><div class="hp"><i id="hpBar"></i></div></div>
+      <div class="who foe"><b id="foeName">흑마왕</b><em id="foeOrder"></em><span id="hpNum"></span><div class="hp"><i id="hpBar"></i></div></div>
     </div>
   </header>
   <span class="stat coin" id="purse">0</span>
@@ -58,7 +58,6 @@
     <div class="boards">
       <div class="cell"><span class="cap" id="cap1"></span><div class="board" id="board"></div></div>
       <div class="cell second"><span class="cap" id="cap2"></span><div class="board" id="board2"></div></div>
-      <div class="picks" id="picks" hidden></div>
     </div>
     <div class="tools">
       <div class="score lesson" id="score" aria-live="polite"></div>
@@ -94,9 +93,10 @@
     <div class="deck" id="deck"></div>
     <section class="study">
       <div class="ask"><div class="txt"><div class="hun" id="cHun"></div></div><button class="icon say" id="cSay" aria-label="소리 듣기"><svg><use href="#iSay"/></svg></button></div>
-      <div class="board" id="cBoard"></div>
-      <div class="row"><button class="tile" id="cShow">획순 보기</button><button class="hint" id="cTrace">따라 쓰기</button></div>
-      <p class="word" id="cWord"></p>
+      <div class="cardmain">
+        <div class="draw"><div class="board" id="cBoard"></div><div class="row"><button class="tile" id="cShow">획순 보기</button><button class="hint" id="cTrace">따라 쓰기</button></div></div>
+        <div class="words"><h3>자주 쓰는 단어</h3><div id="cWords"></div><p class="note" id="cNote"></p></div>
+      </div>
     </section>
   </div>
 </main>
@@ -120,6 +120,7 @@
   <h3>난이도</h3>
   <p>이기면 한 단계 오르고 지면 내려가요. 여기서 직접 바꿀 수도 있어요.</p>
   <div class="row levels"><label>오늘의 수업<input type="number" id="setLesson" min="1" max="60" inputmode="numeric"></label><label>자유 대결<input type="number" id="setFree" min="1" max="60" inputmode="numeric"></label></div>
+  <label class="field">배경 음악 크기<select id="musicVol"><option value="0">끄기</option><option value="1">작게</option><option value="2">보통</option><option value="3">크게</option></select></label>
   <label class="check"><input type="checkbox" id="testMode"> 부모 테스트 모드 (코인, 난이도, 학습 기록을 저장하지 않음)</label>
   <label class="check"><input type="checkbox" id="penOnly"> 펜으로만 쓰기 (손가락과 손바닥 무시)</label>
   <h3>획순 확인표</h3>
@@ -135,6 +136,7 @@
 <script src="js/voice.js"></script>
 <script src="js/recognize.js"></script>
 <script src="js/board.js"></script>
+<script src="js/magic.js"></script>
 <script src="js/stage.js"></script>
 <script src="js/app.js"></script>
 </body>
