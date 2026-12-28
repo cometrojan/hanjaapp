@@ -6,7 +6,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rnd = (a, b) => a + Math.random() * (b - a), mix = (a, b, t) => a + (b - a) * t, lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = p => 1 - (1 - p) ** 3, TAU = Math.PI * 2;
 let W = 0, H = 0, dpr = 1, topDpr = 1.75, bg = null, mode = 'home', skin = 'dark', now = 0, last = 0, slow = 0, shake = 0, flash = 0;
-let parts = [], anims = [], tops = [], art = {}, img = {}, strokes = {}, gear = { weapon: null, ally: null }, charge = null, line = [], foeId = '';   // line: 뒤에서 기다리는 악당들
+let parts = [], anims = [], tops = [], art = {}, img = {}, strokes = {}, gear = { weapon: null, allies: [] }, charge = null, line = [], foeId = '';   // line: 뒤에서 기다리는 악당들
 // x, y: 자리, r: 크기, t로 시작하는 값은 옮겨 갈 자리. side: 바라보는 쪽
 const actor = side => ({ side, x: 0, y: 0, r: 0, tx: 0, ty: 0, tr: 0, show: 1, hit: 0, knock: 0, sink: 0, away: 0, lunge: 0, wet: 0, after: {} });   // after: 불타기, 흙투성이 같은 상태가 남은 시간
 const foe = actor(-1), hero = Object.assign(actor(1), { swing: 0, aura: '#2fb4ff' });
@@ -108,23 +108,53 @@ function drawFoe() {
 function drawLine() { // 다음 차례를 기다리는 악당들은 뒤에 작고 어둡게 보인다
   if (mode !== 'battle') return; line.forEach((id, i) => { const im = pics[id]?.img; if (!im?.width) return; const r = foe.r, h = r * (1.15 - i * .15), w = h * im.width / im.height, x = foe.tx + r * (.98 - i * .62), y = foe.ty - r * (1 + i * .12) + (calm ? 0 : Math.sin(now * 1.9 + i * 2) * r * .05); g.save(); g.globalAlpha = .92; g.drawImage(magic.coat(im, 'shade'), x - w / 2, y - h / 2, w, h); g.restore(); });
 }
+const heroTints = {};
+const heroTint = (im, col) => { const k = (im.src || '') + col; return heroTints[k] ||= dye(im, col, 1); };
 function drawHero() {
   if (!img.hero) return; const r = hero.r, bob = calm ? 0 : Math.sin(now * 2.1 + 1) * r * .022;
+  if (gear.allies.length >= 2) drawAlly(0);   // 좌(왼쪽) 부하는 주인공 뒤편 왼쪽에 선다
   shadow(hero, 1, .5); g.save(); g.translate(hero.x, ground(hero) - r * .06); g.scale(1, .24); g.lineWidth = r * .06;
   for (const [k, sp] of [[1.05, .5], [.8, -.8]]) { g.strokeStyle = k > 1 ? hero.aura : '#ffffff'; g.globalAlpha = .8; g.setLineDash([r * .42 * k, r * .16]); g.lineDashOffset = -now * r * sp; g.beginPath(); g.arc(0, 0, r * k, 0, 7); g.stroke(); }
   g.restore(); magic.behind(hero);
-  const atk = hero.swing > .05 && img.heroAtk, im = atk || img.hero, hs = magic.size(hero), hq = magic.squash(hero);
-  g.save(); g.translate(hero.x + (Math.max(0, hero.swing) * .24 - hero.knock * .3) * r, hero.y + bob); g.rotate(hero.swing * .1 - hero.knock * .14); g.translate(0, r * 1.3 * (1 - hs * hq)); g.scale(hs * (2 - hq), hs * hq); drawImg(im, r * 2.6); if (!atk) magic.skin(hero, img.hero, c => drawImg(c, r * 2.6));
-  if (hero.wet > 0) { g.globalAlpha = Math.min(1, hero.wet) * .55; drawImg(img.heroWet, r * 2.6); g.globalAlpha = 1; }
-  if (hero.hit > 0) { g.globalAlpha = hero.hit * .8; drawImg(img.heroHurt, r * 2.6); g.globalAlpha = 1; }
+  const wIm = gear.weapon && img.heroByWeapon?.[gear.weapon.id];
+  const atk = !wIm && hero.swing > .05 && img.heroAtk, im = wIm || atk || img.hero, hs = magic.size(hero) * (wIm ? 1 + Math.max(0, hero.swing) * .05 : 1), hq = magic.squash(hero);
+  g.save(); g.translate(hero.x + (Math.max(0, hero.swing) * (wIm ? .32 : .24) - hero.knock * .3) * r, hero.y + bob); g.rotate(hero.swing * (wIm ? .16 : .1) - hero.knock * .14); g.translate(0, r * 1.3 * (1 - hs * hq)); g.scale(hs * (2 - hq), hs * hq); drawImg(im, r * 2.6); if (!atk) magic.skin(hero, im, c => drawImg(c, r * 2.6));
+  if (hero.wet > 0) { g.globalAlpha = Math.min(1, hero.wet) * .55; drawImg(heroTint(im, '#1d9bff'), r * 2.6); g.globalAlpha = 1; }
+  if (hero.hit > 0) { g.globalAlpha = hero.hit * .8; drawImg(heroTint(im, '#ff1f0a'), r * 2.6); g.globalAlpha = 1; }
   g.restore(); magic.front(hero);
-  if (!calm && Math.random() < .3) { const h = hand(hero); puff(h.x + hero.swing * r * .1, h.y, { vy: rnd(-46, -14), vx: rnd(-14, 14), r: rnd(6, 14), col: hero.aura }); }
+  if (!calm && Math.random() < .3) { const h = hand(hero); puff(h.x + hero.swing * r * .1, h.y, { vy: rnd(-46, -14), vx: rnd(-14, 14), r: rnd(6, 14), col: gear.weapon && !gear.weapon.plain ? gear.weapon.color : hero.aura }); }
 }
 
-// ---------- 무기와 부하: 그림(art.json)이 있으면 그림, 없으면 빛나는 마법 형상, 그것도 안 되면 한자 메달 ----------
+// ---------- 무기와 부하: 무기는 주인공이 직접 들고, 부하는 좌·우 최대 2명까지 함께 선다 ----------
 const medals = {};
+function drawDragonGlaive() { // 청룡도 고디테일 아이콘(별도 이미지 전까지 사용)
+  const S = 240, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
+  x.save(); x.translate(S / 2, S / 2); x.rotate(-Math.PI / 4);
+  const gr = x.createRadialGradient(36, 0, 6, 20, 0, 96); gr.addColorStop(0, '#7dffdb88'); gr.addColorStop(.5, '#159a7a44'); gr.addColorStop(1, '#159a7a00'); x.fillStyle = gr; x.fillRect(-120, -120, 240, 240);
+  // 붉은 옻칠 자루 + 금색 장식
+  const pole = x.createLinearGradient(0, -6, 0, 6); pole.addColorStop(0, '#c83424'); pole.addColorStop(.45, '#8e1b10'); pole.addColorStop(1, '#430904');
+  x.fillStyle = pole; x.strokeStyle = '#240705'; x.lineWidth = 2.5; x.beginPath(); x.roundRect(-105, -5.5, 130, 11, 5); x.fill(); x.stroke();
+  const gold = x.createLinearGradient(0, -12, 0, 12); gold.addColorStop(0, '#fff2b0'); gold.addColorStop(.45, '#e2ac38'); gold.addColorStop(1, '#7c4d0e');
+  x.fillStyle = gold; for (const rx of [-106, -55, 8]) { x.beginPath(); x.roundRect(rx, -7, 10, 14, 3); x.fill(); x.stroke(); }
+  x.strokeStyle = '#e2ac38'; x.lineWidth = 4; x.beginPath(); x.arc(-113, 0, 7, 0, TAU); x.stroke();
+  // 붉은 술
+  x.fillStyle = '#d92f22'; x.beginPath(); x.moveTo(14, 6); x.quadraticCurveTo(22, 26, 6, 36); x.quadraticCurveTo(10, 22, 6, 6); x.fill();
+  // 옥빛 청룡도 날
+  const blade = x.createLinearGradient(18, -32, 110, 20); blade.addColorStop(0, '#0a4a3f'); blade.addColorStop(.38, '#19a884'); blade.addColorStop(.78, '#7fffe0'); blade.addColorStop(1, '#eafff8');
+  x.fillStyle = blade; x.strokeStyle = '#072a24'; x.lineWidth = 3; x.beginPath(); x.moveTo(18, -7); x.quadraticCurveTo(68, -26, 110, -8); x.quadraticCurveTo(96, 18, 56, 22); x.quadraticCurveTo(32, 22, 18, 9); x.closePath(); x.fill(); x.stroke();
+  x.strokeStyle = '#d6fff4cc'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(28, 12); x.quadraticCurveTo(68, 18, 104, -5); x.stroke();
+  // 금색 용머리 코등이
+  x.fillStyle = gold; x.strokeStyle = '#3b2104'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(8, -14); x.quadraticCurveTo(26, -20, 36, -6); x.lineTo(28, 13); x.quadraticCurveTo(16, 18, 8, 12); x.closePath(); x.fill(); x.stroke();
+  x.fillStyle = '#48f5ff'; x.beginPath(); x.arc(23, -5, 3, 0, TAU); x.fill();
+  x.restore(); return c;
+}
 function medal(it) {
   if (medals[it.id]) return medals[it.id]; if (it.im) return medals[it.id] = it.im;
+  if (it.kind === 'weapon') {
+    const wIm = it.id === 'brush' ? img.hero : img.heroByWeapon?.[it.id];
+    if (wIm) return medals[it.id] = wIm;
+    if (it.id === 'dragon') return medals[it.id] = drawDragonGlaive();
+  }
   const s = it.pic && magic.spirit({ pic: it.pic, color: it.color, light: it.light }); if (s) { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 200; if (it.kind === 'ally') { x.translate(200, 0); x.scale(-1, 1); } x.drawImage(s, 28, 28, 200, 200, 0, 0, 200, 200); return medals[it.id] = c; }   // 부하는 악당 쪽(오른쪽)을 본다
   const S = 240, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), m = S / 2;
   const shape = k => { x.beginPath(); if (it.kind === 'ally') x.arc(m, m, m * k, 0, TAU); else for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + TAU / 16; x[i ? 'lineTo' : 'moveTo'](m + Math.cos(a) * m * k * 1.04, m + Math.sin(a) * m * k * 1.04); } x.closePath(); };
@@ -136,16 +166,38 @@ function medal(it) {
   x.font = `900 ${S * .43}px "Han Text",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = S * .045; x.strokeStyle = '#07161c'; x.fillStyle = '#fff8e2'; x.strokeText(it.face, m, m * 1.03); x.fillText(it.face, m, m * 1.03);
   return medals[it.id] = c;
 }
-const spot = k => k === 'weapon' ? at(hero, -.86, -1.02) : at(hero, 1.22, .72);
-function drawGear() {
-  for (const k of ['weapon', 'ally']) { const it = gear[k]; if (!it || it.busy || it.plain) continue; const p = spot(k), s = hero.r * (k === 'ally' ? 1.35 : .74), y = p.y + (calm ? 0 : Math.sin(now * 2.4 + (k === 'ally' ? 2 : 0)) * hero.r * .06);
-    g.save(); g.globalAlpha = .55; g.globalCompositeOperation = 'lighter'; g.drawImage(glow(it.color), p.x - s, y - s, s * 2, s * 2); g.restore(); g.drawImage(medal(it), p.x - s / 2, y - s / 2, s, s); }
+function allySpot(idx, n) { // 1명이면 오른쪽 옆, 2명이면 좌(왼쪽)·우(오른쪽)에 나란히 선다
+  if (n <= 1) return at(hero, 1.2, .62);
+  return idx === 0 ? { x: Math.max(hero.r * .62, hero.x - hero.r * 1.18), y: hero.y + hero.r * .26 } : { x: hero.x + hero.r * 1.2, y: hero.y + hero.r * .62 };
 }
-async function fling(k, dmg, onHit) { // 무기나 부하가 날아가 한 번 더 때린다
-  const it = gear[k]; if (!it) return; const p0 = spot(k), up = k === 'weapon' ? -1 : 1, s = foe.r * (k === 'ally' ? 1.5 : .9), m = medal(it); it.busy = true;
-  await run(300, p => { const b = body(foe), q = p * p, x = mix(p0.x, b.x, q), y = mix(p0.y, b.y, q) + up * Math.sin(p * Math.PI) * foe.r * .8; g.save(); g.translate(x, y); g.rotate(k === 'weapon' ? p * TAU * 1.5 : -.35 * Math.sin(p * Math.PI)); g.drawImage(m, -s / 2, -s / 2, s, s); g.restore(); if (!calm) puff(x, y, { r: s * .3, life: .3, col: it.color }); });
-  onHit?.(dmg, k); const b = body(foe); slash(b, foe.r, it, up); burst(b.x, b.y, 16, [it.color, it.light], foe.r * 3.4); pop(foe, '-' + dmg, up * -.75, .1, .42, it.light); run(240, p => { foe.hit = Math.max(foe.hit, (1 - p) * .7); foe.knock = Math.max(foe.knock, Math.sin(p * Math.PI) * .5); });
-  run(360, p => { const q = ease(p), t = spot(k), z = mix(s, hero.r * (k === 'ally' ? 1.35 : .74), q); g.drawImage(m, mix(b.x, t.x, q) - z / 2, mix(b.y, t.y, q) - Math.sin(p * Math.PI) * foe.r * .5 - z / 2, z, z); }).then(() => it.busy = false);
+function drawAlly(idx) {
+  const n = gear.allies.length, it = gear.allies[idx]; if (!it || it.busy) return;
+  const p = allySpot(idx, n), s = hero.r * (n >= 2 ? 1.18 : 1.32), y = p.y + (calm ? 0 : Math.sin(now * 2.4 + idx * 2.3 + 1) * hero.r * .055);
+  g.save(); g.globalAlpha = .34; g.translate(p.x, p.y + s * .46); g.scale(1, .2); g.drawImage(glow('#02161b'), -s * .45, -s * .45, s * .9, s * .9); g.restore();
+  g.save(); g.globalAlpha = .48; g.globalCompositeOperation = 'lighter'; g.drawImage(glow(it.color), p.x - s * .85, y - s * .85, s * 1.7, s * 1.7); g.restore();
+  g.drawImage(medal(it), p.x - s / 2, y - s / 2, s, s);
+}
+function drawGear() {
+  const n = gear.allies.length; if (n === 1) drawAlly(0); else if (n >= 2) drawAlly(1);   // 좌(0)는 drawHero 전에, 우(1)는 drawHero 뒤에 그린다
+}
+async function fling(k, dmg, onHit) { // 무기는 주인공이 직접 휘둘러 검기를 날리고, 부하는 좌·우 자리에서 달려가 때린다
+  if (k === 'weapon') {
+    const it = gear.weapon; if (!it) return; const a = hand(hero), b = body(foe), R = foe.r;
+    run(180, p => { hero.swing = ease(p) * 1.05; }).then(() => run(260, p => { hero.swing = 1.05 * (1 - p); }));
+    await run(260, p => {
+      const q = ease(p), x = mix(a.x, b.x, q), y = mix(a.y, b.y, q) - Math.sin(p * Math.PI) * R * .25;
+      g.save(); g.translate(x, y); g.rotate(-.25 + q * .35); g.globalAlpha = Math.min(1, (1 - p * .35) * 1.5);
+      for (const [sc, col] of [[1.1, it.color], [.78, it.light], [.45, '#ffffff']]) { g.fillStyle = col; g.beginPath(); g.moveTo(0, -R * .95 * sc); g.quadraticCurveTo(R * .85 * sc, 0, 0, R * .95 * sc); g.quadraticCurveTo(R * .42 * sc, 0, 0, -R * .95 * sc); g.fill(); }
+      g.restore(); if (!calm) puff(x, y + rnd(-R * .3, R * .3), { r: R * .22, life: .28, col: it.color });
+    });
+    onHit?.(dmg, k); slash(b, R, it, -1); slash(b, R * .85, it, 1); burst(b.x, b.y, 20, [it.color, it.light, '#ffffff'], R * 3.8); pop(foe, '-' + dmg, .7, .08, .44, it.light);
+    run(240, p => { foe.hit = Math.max(foe.hit, (1 - p) * .7); foe.knock = Math.max(foe.knock, Math.sin(p * Math.PI) * .5); }); return;
+  }
+  const idx = k.includes(':') ? +k.split(':')[1] : 0, n = gear.allies.length, it = gear.allies[idx]; if (!it) return;
+  const p0 = allySpot(idx, n), arc = idx === 0 ? -.85 : .75, s = foe.r * 1.42, baseS = hero.r * (n >= 2 ? 1.18 : 1.32), m = medal(it); it.busy = true;
+  await run(300, p => { const b = body(foe), q = p * p, x = mix(p0.x, b.x, q), y = mix(p0.y, b.y, q) + arc * Math.sin(p * Math.PI) * foe.r * .7; g.save(); g.translate(x, y); g.rotate(-.32 * Math.sin(p * Math.PI)); g.drawImage(m, -s / 2, -s / 2, s, s); g.restore(); if (!calm) puff(x, y, { r: s * .3, life: .3, col: it.color }); });
+  onHit?.(dmg, k); const b = body(foe); slash(b, foe.r, it, idx === 0 ? -1 : 1); burst(b.x, b.y, 16, [it.color, it.light], foe.r * 3.4); pop(foe, '-' + dmg, idx === 0 ? -.65 : .65, .15, .42, it.light); run(240, p => { foe.hit = Math.max(foe.hit, (1 - p) * .7); foe.knock = Math.max(foe.knock, Math.sin(p * Math.PI) * .5); });
+  run(360, p => { const q = ease(p), t = allySpot(idx, gear.allies.length), z = mix(s, baseS, q); g.drawImage(m, mix(b.x, t.x, q) - z / 2, mix(b.y, t.y, q) - Math.sin(p * Math.PI) * foe.r * .45 - z / 2, z, z); }).then(() => it.busy = false);
 }
 const slash = (b, R, h, up = 1) => run(260, p => { g.save(); g.translate(b.x, b.y); g.rotate(-.7 * up); g.globalAlpha = 1 - p * p; for (const [k, c] of [[1, h.color], [.5, '#ffffff']]) { g.fillStyle = c; g.beginPath(); const w = R * .2 * k * (1 - p), l = R * 1.7 * ease(Math.min(1, p * 2.6)); g.moveTo(-l, 0); g.quadraticCurveTo(0, -w * 2, l, 0); g.quadraticCurveTo(0, w, -l, 0); g.fill(); } g.restore(); });
 
@@ -327,8 +379,8 @@ const reset = c => Object.assign(c, { show: 1, hit: 0, knock: 0, sink: 0, away: 
 const enter = () => run(520, p => { foe.show = p; foe.away = (1 - ease(p)) * .5; });
 const api = window.Stage = {
   async init(a, s, items) {
-    art = a; strokes = s; const d = pics.dark = {}; [img.hero, img.heroAtk, d.img, d.hit] = await Promise.all([a.hero, a.heroAttack, a.foe, a.foeHit].map(load)); for (const [id, b] of Object.entries(a.bosses || {})) { const p = pics[id] = {}; p.ready = Promise.all([load(b.img).then(i => p.img = i), load(b.hitImg).then(i => p.hit = i), load(b.atkImg).then(i => p.atk = i)]); } img.heroHurt = dye(img.hero, '#ff1f0a', 1); img.heroWet = dye(img.hero, '#1d9bff', 1);
-    await Promise.all([...items.map(it => load(a.items?.[it.id]).then(i => it.im = i)), document.fonts?.load('900 40px "Han Text"', items.map(i => i.face).join('')).catch(() => {})]);
+    art = a; strokes = s; const d = pics.dark = {}; [img.hero, img.heroAtk, d.img, d.hit] = await Promise.all([a.hero, a.heroAttack, a.foe, a.foeHit].map(load)); img.heroByWeapon = {}; for (const [id, b] of Object.entries(a.bosses || {})) { const p = pics[id] = {}; p.ready = Promise.all([load(b.img).then(i => p.img = i), load(b.hitImg).then(i => p.hit = i), load(b.atkImg).then(i => p.atk = i)]); } img.heroHurt = dye(img.hero, '#ff1f0a', 1); img.heroWet = dye(img.hero, '#1d9bff', 1);
+    await Promise.all([...Object.entries(a.heroWeapons || {}).map(([id, src]) => load(src).then(i => { if (i) { img.heroByWeapon[id] = i; delete medals[id]; } })), ...items.map(it => load(a.items?.[it.id]).then(i => it.im = i)), document.fonts?.load('900 40px "Han Text"', items.map(i => i.face).join('')).catch(() => {})]);
     dress('dark'); layout(); addEventListener('resize', layout); requestAnimationFrame(frame);
   },
   // 악당 이름을 차례대로 준다. 맨 뒤가 우두머리이고 배경도 우두머리를 따른다
@@ -338,7 +390,7 @@ const api = window.Stage = {
     await run(480, p => { foe.sink = p; foe.show = 1 - p; }); reset(foe); foe.show = 0; line = line.slice(1); await pics[id]?.img?.decode?.().catch(() => {}); dress(id); await enter();
   },
   settle: () => settle(false), cast, coins, medal,
-  aura(c) { hero.aura = c; }, after: () => ({ ...foe.after, wet: foe.wet }), gear(w, a) { gear = { weapon: w, ally: a }; for (const i of [w, a]) if (i) i.busy = false; },
+  aura(c) { hero.aura = c; }, after: () => ({ ...foe.after, wet: foe.wet }), gear(w, a) { const list = Array.isArray(a) ? a.filter(Boolean).slice(0, 2) : a ? [a] : []; gear = { weapon: w, allies: list }; for (const i of [w, ...list]) if (i) i.busy = false; },
   charge(h, q) { charge = h ? { h, q } : null; },
   heal(n) { const b = body(hero); burst(b.x, b.y, 26, ['#7dffb0', '#ffffff'], hero.r * 2, { g: -200 }); return pop(hero, '+' + n, 0, 0, .55, '#8dffb4'); },
   block(n) { const b = body(hero); run(520, p => { g.save(); g.globalAlpha = 1 - p; g.strokeStyle = '#8fe3ff'; g.fillStyle = '#8fe3ff33'; g.lineWidth = hero.r * .08; g.beginPath(); g.arc(b.x, b.y, hero.r * (1.1 + p * .2), 0, TAU); g.fill(); g.stroke(); g.restore(); }); return pop(hero, `${n} 막음`, .3, .5, .34, '#bff0ff'); },

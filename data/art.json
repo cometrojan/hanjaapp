@@ -1,6 +1,12 @@
 {
   "hero": "img/hero.png",
   "heroAttack": "img/hero-attack.png",
+  "heroWeapons": {
+    "stone": "img/hero-stone.png",
+    "fire": "img/hero-fire.png",
+    "ice": "img/hero-ice.png",
+    "thunder": "img/hero-thunder.png"
+  },
   "foe": "img/foe-dark.png",
   "foeHit": "img/foe-dark-hit.png",
   "bosses": {

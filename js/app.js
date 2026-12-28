@@ -1,6 +1,6 @@
 // 화면 전환, 전투 규칙, 채점, 복습, 상점, 기록
 (() => {
-const VERSION = '0.3.1', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
+const VERSION = '0.3.2', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms)), any = a => a[Math.floor(Math.random() * a.length)];
 const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const sfx = Voice.sfx;
@@ -8,10 +8,12 @@ let HANJA = [], MAIN = [], BY = {}, WORDS = [], WBY = {}, EX = {}, STROKES = {},
 
 // ---------- 저장 ----------
 // total: 모은 코인 전체(줄지 않음), wallet: 쓸 수 있는 코인, lv: 모드별 난이도 단계, lost: 이어서 진 횟수
-const db = { name: '', pin: '', total: 0, wallet: 0, stamps: [], secs: {}, chars: {}, words: {}, log: [], ink: [], music: 2, test: false, penOnly: false, lv: { lesson: 1, free: 1 }, lost: { lesson: 0, free: 0 }, speed: { lesson: 1, free: 1 }, plays: 0, items: ['brush'], weapon: 'brush', ally: '' };
+const db = { name: '', pin: '', total: 0, wallet: 0, stamps: [], secs: {}, chars: {}, words: {}, log: [], ink: [], music: 2, test: false, penOnly: false, lv: { lesson: 1, free: 1 }, lost: { lesson: 0, free: 0 }, speed: { lesson: 1, free: 1 }, plays: 0, items: ['brush'], weapon: 'brush', ally: '', allies: [] };
 try { Object.assign(db, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+if (!Array.isArray(db.allies)) db.allies = db.ally ? [db.ally] : [];
+db.allies = [...new Set(db.allies)].filter(Boolean).slice(0, 2);
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {} };
-const testBag = { wallet: 9999, items: ['brush'], weapon: 'brush', ally: '' }, bag = () => db.test ? testBag : db;   // 테스트 모드에서는 가짜 지갑을 쓴다
+const testBag = { wallet: 9999, items: ['brush'], weapon: 'brush', ally: '', allies: [] }, bag = () => db.test ? testBag : db;   // 테스트 모드에서는 가짜 지갑을 쓴다
 const NEW = { seen: 0, writeWeak: 0, streak: 0, again: false, due: '', last: '' }, stat = ch => db.chars[ch] || NEW;
 function log(act, id, ans, verdict, ms, err = '') {
   const t = new Date().toLocaleTimeString('ko-KR', { hour12: false });
@@ -45,7 +47,8 @@ function paintHome() {
   $('coinStat').textContent = bag().wallet; $('stampStat').textContent = `도장 ${db.stamps.length}개`; $('hello').textContent = (db.name ? db.name + ', ' : '') + '한 획씩 써서 마왕을 물리쳐요';
   for (const [id, m] of [['lvLesson', 'lesson'], ['lvFree', 'free']]) $(id).textContent = `${db.lv[m]}단계 ${rule(db.lv[m]).boss.name}`; wear();
 }
-const wear = () => Stage.gear(ITEMS.find(i => i.id === bag().weapon) || null, ITEMS.find(i => i.id === bag().ally) || null), gearOf = k => ITEMS.find(i => i.id === bag()[k]) || {};
+const gearAllies = () => (bag().allies || []).map(id => ITEMS.find(i => i.id === id)).filter(Boolean).slice(0, 2);
+const wear = () => Stage.gear(ITEMS.find(i => i.id === bag().weapon) || null, gearAllies()), gearOf = k => ITEMS.find(i => i.id === bag()[k]) || {};
 function fit(el) { el.style.fontSize = ''; const k = el.clientWidth / el.scrollWidth; if (k < 1) el.style.fontSize = parseFloat(getComputedStyle(el).fontSize) * k * .97 + 'px'; }
 // 하루 5분을 채우면 도장 하나. 손을 대고 있을 때만 시간을 센다.
 let touched = 0; document.addEventListener('pointerdown', () => touched = Date.now(), true);
@@ -132,10 +135,12 @@ function done(me) {
 function tempo(m, r) { if (!db.test) db.speed[m] = (db.speed[m] || 1) * .8 + Math.max(.4, Math.min(1.8, r)) * .2; }
 function attack(a) { battle.task = null; $('hint').disabled = $('fire').disabled = true; $('hint').classList.remove('nudge'); clearTimeout(nudgeT); turn((b, me) => heroTurn(b, me, a)); }
 async function heroTurn(b, me, a) {
-  await sleep(180); if (me !== session) return; const W = gearOf('weapon'), A = gearOf('ally'), main = a.hits.reduce((x, y) => x + y, 0), extra = []; if (main < b.hp) { if (W.atk) extra.push(['weapon', W.atk]); if (A.atk && main + (W.atk || 0) < b.hp) extra.push(['ally', A.atk]); }
-  const final = main + extra.reduce((s, x) => s + x[1], 0) >= b.hp, name = a.w ? a.w.read : a.hs[0].move; bubble(''); Voice.say(a.w ? [vWord(a.w)] : [vChar(a.hs[0])], { now: true, rate: 1.05 });
+  await sleep(180); if (me !== session) return; const W = gearOf('weapon'), AL = gearAllies(), main = a.hits.reduce((x, y) => x + y, 0), extra = []; let sum = main;
+  if (sum < b.hp && W.atk) { extra.push(['weapon', W.atk]); sum += W.atk; }
+  AL.forEach((al, idx) => { if (al.atk && sum < b.hp) { extra.push(['ally:' + idx, al.atk]); sum += al.atk; } });
+  const final = sum >= b.hp, name = a.w ? a.w.read : a.hs[0].move; bubble(''); Voice.say(a.w ? [vWord(a.w)] : [vChar(a.hs[0])], { now: true, rate: 1.05 });
   await Stage.cast('hero', a.hs, { hits: a.hits, shout: name, extra, final, onFx: magicSound, onHit: (d, k) => { if (me !== session) return; const over = b.hp - d <= 0; typeof k === 'string' ? sfx.clang() : sfx.hit(over); b.hp -= d; paintHp(); if (typeof k !== 'string' && !over) react(b, k, a); } });
-  if (me !== session) return; b.charge.t = Math.max(0, b.charge.t - b.gap * (.08)); if (A.heal && a.perfect && b.me < ME && b.hp > 0) { b.me = Math.min(ME, b.me + A.heal); paintHp(); sfx.heal(); Stage.heal(A.heal); }
+  if (me !== session) return; b.charge.t = Math.max(0, b.charge.t - b.gap * (.08)); const heal = AL.reduce((s, al) => s + (al.heal || 0), 0); if (heal && a.perfect && b.me < ME && b.hp > 0) { b.me = Math.min(ME, b.me + heal); paintHp(); sfx.heal(); Stage.heal(heal); }
   if (b.hp <= 0) return b.wave < b.foes.length - 1 ? nextFoe(b, me) : end(true); ask();
 }
 const magicSound = h => (sfx[h.fx] || sfx.dash)(h);
@@ -149,7 +154,7 @@ setInterval(() => { // 악당이 한자를 써 나간다. 다 쓰면 공격한�
   if (b.charge.t >= b.gap) return turn(foeTurn); if (Date.now() - touched > 14000 && !b.said.idle) { b.said.idle = 1; foeSay('idle_1', { skip: true }); }
 }, 100);
 async function foeTurn(b, me) {
-  const h = b.charge.h, guard = gearOf('ally').guard || 0, d = Math.max(1, b.power - guard); foeSay(h.char);
+  const h = b.charge.h, guard = gearAllies().reduce((s, al) => s + (al.guard || 0), 0), d = Math.max(1, b.power - guard); foeSay(h.char);
   await Stage.cast('foe', [h], { hits: [d], onFx: magicSound, onHit: () => { if (me !== session) return; b.me = Math.max(0, b.me - d); paintHp(); sfx.hurt(); if (guard) Stage.block(b.power - d); navigator.vibrate?.(40); } });
   if (me !== session) return; log('악당 공격', h.char, '-', `체력 ${b.me}`, 0); newCharge(b); if (b.me <= 0) return end(false); if (Math.random() < .35) foeSay(any(['laugh_1', 'laugh_2']), { skip: true });
 }
@@ -208,13 +213,18 @@ function toggleWord() { const b = battle; if (!b || b.over) return; b.two = !b.t
 
 // ---------- 무기와 부하 ----------
 function paintShop() {
-  const g = bag(); $('shopCoin').textContent = g.wallet;
-  for (const [id, kind, words] of [['weapons', 'weapon', ['들고 있어요', '들기']], ['allies', 'ally', ['함께 가요', '데려가기']]]) $(id).replaceChildren(...ITEMS.filter(i => i.kind === kind).map(it => {
-    const own = g.items.includes(it.id), on = g[kind] === it.id, el = document.createElement('article'), btn = document.createElement('button'), pic = document.createElement('canvas'), m = Stage.medal(it); pic.width = pic.height = 240; const k = 240 / Math.max(m.width, m.height); pic.getContext('2d').drawImage(m, 120 - m.width * k / 2, 120 - m.height * k / 2, m.width * k, m.height * k);
+  const g = bag(); if (!Array.isArray(g.allies)) g.allies = g.ally ? [g.ally] : []; $('shopCoin').textContent = g.wallet;
+  for (const [id, kind] of [['weapons', 'weapon'], ['allies', 'ally']]) $(id).replaceChildren(...ITEMS.filter(i => i.kind === kind).map(it => {
+    const own = g.items.includes(it.id), idx = kind === 'ally' ? g.allies.indexOf(it.id) : -1, on = kind === 'ally' ? idx >= 0 : g.weapon === it.id;
+    const el = document.createElement('article'), btn = document.createElement('button'), pic = document.createElement('canvas'), m = Stage.medal(it); pic.width = pic.height = 240; const k = 240 / Math.max(m.width, m.height); pic.getContext('2d').drawImage(m, 120 - m.width * k / 2, 120 - m.height * k / 2, m.width * k, m.height * k);
     el.className = 'item' + (on ? ' on' : own ? ' own' : ''); const h = document.createElement('b'), s = document.createElement('small'), p = document.createElement('p'); h.textContent = it.name; s.textContent = `${it.hanja} ${it.read}`; p.textContent = it.about; const lack = it.price - g.wallet;
-    btn.className = on ? 'tile' : own ? 'hint' : 'buy'; btn.textContent = on ? words[0] : own ? words[1] : lack > 0 ? `${lack}개 더 모으면` : it.price; if (!own && lack <= 0) btn.classList.add('coin'); btn.disabled = on || (!own && lack > 0);
+    const onLabel = kind === 'weapon' ? '들고 있어요' : g.allies.length >= 2 ? (idx === 0 ? '왼쪽 함께 (빼기)' : '오른쪽 함께 (빼기)') : '함께 가요 (빼기)';
+    btn.className = on ? 'tile' : own ? 'hint' : 'buy'; btn.textContent = on ? onLabel : own ? (kind === 'weapon' ? '들기' : '데려가기') : lack > 0 ? `${lack}개 더 모으면` : it.price; if (!own && lack <= 0) btn.classList.add('coin'); btn.disabled = (kind === 'weapon' && on) || (!own && lack > 0);
     btn.onclick = () => { if (!own && !btn.dataset.sure) { btn.dataset.sure = 1; btn.classList.remove('coin'); btn.textContent = `${it.price}개로 살래요!`; sfx.tap(); setTimeout(() => btn.isConnected && paintShop(), 4000); return; }
-      if (!own) { g.wallet -= it.price; g.items.push(it.id); sfx.buy(); guide('bought', { now: true }); log('상점', it.name, `${it.price}개`, '샀음', 0, `남은 코인 ${g.wallet}`); } else sfx.tap(); g[kind] = it.id; if (!db.test) save(); paintShop(); if (!own) $(id).children[ITEMS.filter(i => i.kind === kind).indexOf(it)].classList.add('new'); };
+      if (!own) { g.wallet -= it.price; g.items.push(it.id); sfx.buy(); guide('bought', { now: true }); log('상점', it.name, `${it.price}개`, '샀음', 0, `남은 코인 ${g.wallet}`); } else sfx.tap();
+      if (kind === 'weapon') g.weapon = it.id;
+      else { if (on) g.allies = g.allies.filter(x => x !== it.id); else g.allies = g.allies.length < 2 ? [...g.allies, it.id] : [g.allies[1], it.id]; g.ally = g.allies[0] || ''; }
+      if (!db.test) save(); wear(); paintShop(); if (!own) $(id).children[ITEMS.filter(i => i.kind === kind).indexOf(it)].classList.add('new'); };
     el.append(pic, h, s, p, btn); return el;
   }));
 }
