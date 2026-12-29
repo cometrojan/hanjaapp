@@ -5,7 +5,8 @@
     "stone": "img/hero-stone.png",
     "fire": "img/hero-fire.png",
     "ice": "img/hero-ice.png",
-    "thunder": "img/hero-thunder.png"
+    "thunder": "img/hero-thunder.png",
+    "dragon": "img/hero-dragon.png"
   },
   "foe": "img/foe-dark.png",
   "foeHit": "img/foe-dark-hit.png",
