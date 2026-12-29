@@ -178,6 +178,64 @@ button:disabled{cursor:default}
 .item.new canvas{animation:got .8s cubic-bezier(.2,1.6,.4,1)}
 @keyframes got{0%{transform:scale(.2) rotate(-200deg)}100%{transform:none}}
 
+/* 급수 시험 */
+.exprog{flex:1;height:16px;border-radius:8px;background:#063a43;overflow:hidden}
+.exprog i{display:block;height:100%;width:0;border-radius:8px;background:#5cc0ff;transition:width .3s}
+[data-state=pick] .exprog,[data-state=end] .exprog,[data-state=pick] #exNo,[data-state=end] #exNo,[data-state=pick] #exTime,[data-state=end] #exTime{display:none}
+#exTime.late{background:var(--seal)}
+.expick{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:center;gap:32px;padding:22px 8px 12px;touch-action:pan-y}
+.exresume{display:flex;align-items:center;gap:14px;background:var(--gold);border-radius:22px;padding:14px 20px;box-shadow:0 6px 0 #b98521}
+.exresume p{flex:1;font-size:17px;font-weight:600;line-height:1.4}.exresume b{display:block;font-size:22px}
+.exresume .big{font-size:24px;padding:14px 22px 8px}
+.exlevels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.exlv{position:relative;background:var(--paper);border-radius:26px;padding:26px 20px 22px;display:grid;gap:10px;justify-items:stretch;text-align:center;box-shadow:0 8px 0 #063a43}
+.exlv h3{font:400 clamp(44px,7.400vmin,68px)/1.05 "Han Display",sans-serif;padding-top:.12em}
+.exlv p{font-size:18px;font-weight:700;color:#3d5257}.exlv .best{color:var(--ink);margin-bottom:8px;font-variant-numeric:tabular-nums}
+.exlv .big{font-size:25px;padding:14px 8px 9px}.exlv .big small{display:block;font:700 15px/1.45 "Han Text",sans-serif}
+.exlv.now{box-shadow:0 0 0 6px var(--gold),0 8px 0 6px #063a43}
+.exlv em{position:absolute;left:50%;top:-18px;transform:translateX(-50%);background:var(--gold);font-style:normal;font-weight:800;font-size:16px;padding:4px 16px 5px;border-radius:12px;white-space:nowrap}
+.seal{position:absolute;right:10px;top:12px;width:62px;height:62px;border-radius:50%;border:4px double var(--seal);color:var(--seal);font:400 21px/57px "Han Display",sans-serif;text-align:center;transform:rotate(-14deg);background:#fbfaf4}
+.seal.big{position:absolute;padding:0;right:24px;top:20px;width:132px;height:132px;border-width:8px;font-size:46px;line-height:124px;box-shadow:none;animation:seal .45s cubic-bezier(.3,1.5,.5,1) backwards}
+@keyframes seal{0%{transform:rotate(10deg) scale(2.6);opacity:0}}
+.exnote{color:#c4e4e1;font-size:16px;font-weight:600;text-align:center}
+.exsheet{flex:1;min-height:0;margin-top:12px;background:var(--paper);border-radius:28px;padding:20px 26px 20px;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,5fr) minmax(0,6fr);gap:12px 28px;box-shadow:0 8px 0 #063a43}
+.exhead{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid var(--ink);padding-bottom:10px}
+.exhead h3{font:400 clamp(28px,4.600vmin,40px)/1.15 "Han Display",sans-serif;padding-top:.2em}
+.exask{display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;min-height:0}
+.han{font-weight:700;line-height:1.12;font-size:clamp(130px,30vmin,270px);white-space:nowrap}.han.w2{font-size:clamp(96px,22vmin,190px)}.han.w3{font-size:clamp(72px,16vmin,135px)}.han.w4{font-size:clamp(56px,12vmin,104px)}
+.say2{font:400 clamp(50px,9.600vmin,88px)/1.15 "Han Display",sans-serif}
+.exmean{font-size:clamp(19px,2.900vmin,25px);font-weight:700;line-height:1.45;color:#3d5257;max-width:19em}
+.idiom{display:flex;gap:10px}.idiom span{display:grid;justify-items:center;gap:4px}
+.idiom b{display:grid;place-items:center;width:clamp(64px,12.500vmin,108px);aspect-ratio:1;font-size:clamp(52px,10vmin,90px);line-height:1;background:var(--paper2);border-radius:18px}
+.idiom .hole b{background:#fff;border:4px dashed var(--blue)}.idiom small{font-size:22px;font-weight:800;color:#3d5257}.idiom .hole small{color:var(--blue)}
+.exstroke{width:min(100%,46vmin);aspect-ratio:1;background:#fff;border:3px solid var(--line);border-radius:22px}.exstroke svg{display:block;width:100%;height:100%}
+.exa{display:grid;align-content:center;gap:14px;min-height:0}
+.exa button{background:var(--paper2);border-radius:18px;font-weight:800;box-shadow:0 5px 0 #c3bea9}
+.exa button:active{transform:translateY(3px);box-shadow:0 2px 0 #c3bea9}
+.exa button[aria-pressed=true]{background:#d5ebff;box-shadow:0 0 0 5px var(--blue)}
+.pics{grid-template-columns:1fr 1fr}.pics button{font-size:clamp(62px,13vmin,120px);line-height:1.15;padding:8px 0 12px;font-weight:700}
+.long button{font-size:clamp(18px,2.700vmin,23px);line-height:1.4;padding:14px 20px;text-align:left}
+.nums{grid-template-columns:repeat(5,minmax(0,1fr))}.nums button{font-size:32px;min-height:clamp(56px,10vmin,84px)}
+.slots{display:flex;gap:10px;justify-content:center;margin-bottom:12px}
+.slots button{flex:0 1 92px;height:clamp(66px,12vmin,96px);background:#fff;border:3px dashed #a9a48f;box-shadow:none;font-size:clamp(34px,6vmin,50px);padding:0}
+.slots button.on{border:3px solid var(--blue);color:#0b5fb0}.slots .eum{margin-left:18px}
+.bag{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.exsheet[data-t=read] .bag{grid-template-columns:repeat(4,minmax(0,1fr))}
+.bag button{font-size:clamp(28px,4.900vmin,42px);min-height:clamp(58px,10.500vmin,88px);padding:4px 0}.bag button:disabled{opacity:.28;box-shadow:none}
+.exboards{display:flex;flex-wrap:wrap;gap:14px;align-content:center;justify-content:center}.exboards .board{flex:none;width:min(calc(50% - 7px),calc(100dvh - 390px));border:3px solid var(--line);box-shadow:none;background:#fff}
+.extools{flex:1 0 100%;display:flex;gap:12px;justify-content:center}.extools .icon,.extools .tile,.exgo .tile,.exresume .tile{background:var(--paper2)}
+.exsheet[data-t=write]{grid-template-columns:minmax(0,2fr) minmax(0,5fr)}
+.exgo{grid-column:1/-1;display:flex;align-items:center;gap:16px}.exgo p{flex:1;text-align:center;font-weight:800;font-size:19px;color:#0b5fb0}.exgo #exNext{min-width:172px;font-size:26px;padding:16px 24px 9px}.exgo #exNext.tile{font-size:21px;padding:12px 22px;font-family:inherit;font-weight:800}.exgo .gone{visibility:hidden}
+.done{align-content:center;justify-items:center;gap:20px}.done .big{background:var(--seal);color:#fff;font-size:36px;font-weight:400;box-shadow:0 6px 0 #9d1f10}.done .tile{font-size:19px}
+.exend{flex:1;min-height:0;margin-top:12px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:22px}
+.exscore{position:relative;background:var(--paper);border-radius:28px;padding:30px 32px;display:grid;align-content:center;gap:18px;box-shadow:0 8px 0 #063a43}
+.exscore .pts{font:400 clamp(90px,19vmin,170px)/1 "Han Display",sans-serif;color:var(--seal);font-variant-numeric:tabular-nums;white-space:nowrap}.exscore .pts b{font-weight:400}.exscore .pts span{font-size:.34em;color:var(--ink)}
+.exscore h2{font-size:clamp(28px,4.800vmin,42px);line-height:1.2}.exscore .tile{background:var(--paper2)}.exscore .gain{font-size:17px;flex-wrap:wrap}
+.exwrong{overflow:auto;display:grid;grid-auto-rows:max-content;align-content:start;gap:12px;padding:0 4px 12px;touch-action:pan-y}.exwrong h3{color:#fff;font-size:22px}
+.miss1{display:grid;grid-template-columns:minmax(118px,auto) minmax(0,1fr);gap:0 18px;align-items:center;text-align:left;background:var(--paper);border-radius:20px;padding:10px 20px 12px;box-shadow:0 5px 0 #063a43}
+.miss1>b{grid-row:1/3;font-size:46px;line-height:1.2;font-weight:700;white-space:nowrap}.miss1 .exstroke{grid-row:1/3;width:84px;border-width:2px;border-radius:12px}
+.miss1 strong{font-size:20px;font-weight:800;line-height:1.35}.miss1 small{font-size:16px;font-weight:600;color:#8a3a2c;display:flex;align-items:center;gap:8px}.miss1 canvas{width:54px;height:54px;background:#fff;border:2px solid var(--line);border-radius:10px}
+
 .tabs{display:flex;gap:8px;margin-left:auto;overflow-x:auto}
 .tabs button{background:#0a4651;color:#fff;border-radius:14px;padding:8px 16px;font-weight:700;white-space:nowrap}
 .tabs button[aria-pressed=true]{background:var(--gold);color:var(--ink)}
@@ -255,5 +313,20 @@ input:not([type=checkbox]),textarea,select{font:inherit;font-size:18px;width:100
   .hint,.tile,.wordbtn{font-size:16px;padding:10px 11px}.fire{font-size:22px;padding:12px 4px 5px}.tools .icon{width:48px;height:48px}
   .who{font-size:15px;padding:6px 10px 9px}.who span{font-size:13px}.bar h2{font-size:26px}.tabs button{padding:6px 12px}
   .cap{font-size:17px}
+}
+@media(orientation:portrait),(max-width:760px){
+  .exlevels{grid-template-columns:1fr 1fr;gap:26px 16px}
+  .exsheet,.exsheet[data-t=write]{grid-template:auto minmax(0,2fr) minmax(0,3fr) auto/minmax(0,1fr)}.exboards .board{width:min(calc(50% - 7px),42dvh)}
+  .exend{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.exscore{padding:22px 26px;gap:10px}
+}
+@media(max-width:480px){
+  .exlevels{gap:24px 12px}.exlv{padding:20px 12px 14px;gap:6px}.exlv p{font-size:14px}.exlv .big{font-size:20px;padding:10px 4px 6px}.exlv .big small{font-size:12px}.seal:not(.big){width:46px;height:46px;font-size:15px;line-height:41px;right:6px;top:8px}
+  .exresume{flex-wrap:wrap}.exresume p{flex:1 0 100%}.expick{justify-content:start;padding-top:22px}
+  .exsheet{padding:14px 14px;gap:10px}.han{font-size:112px}.han.w2{font-size:86px}.han.w3{font-size:66px}.han.w4{font-size:52px}.pics button{font-size:58px}.bag{gap:8px}.slots{gap:6px}.slots .eum{margin-left:10px}.idiom{gap:6px}.idiom b{border-radius:12px}
+  .exstroke{width:min(100%,24dvh)}.exgo #exNext{min-width:120px;font-size:23px;padding:14px 16px 8px}.exgo p{font-size:15px}.exgo{gap:8px}
+  #exam .bar h2{font-size:21px}#exam .stat{padding:7px 10px;font-size:15px}.seal.big{width:88px;height:88px;font-size:31px;line-height:80px;border-width:6px}.miss1{grid-template-columns:minmax(76px,auto) minmax(0,1fr);padding:8px 14px 10px;gap:0 12px}.miss1>b{font-size:32px}.miss1 strong{font-size:16px}.miss1 small{font-size:14px}
+}
+@media(orientation:landscape) and (max-height:640px){
+  .exsheet{padding:12px 20px;gap:6px 22px}.exhead{padding-bottom:4px}.exhead .icon{width:44px;height:44px;min-height:44px}.exlv{padding:16px 12px 12px;gap:4px}.exlv .big{padding:9px 6px 5px;font-size:20px}.exlv .best{margin-bottom:2px}.exgo #exNext{padding:12px 20px 6px;font-size:22px}.exboards .board{width:min(calc(50% - 7px),calc(100dvh - 300px))}.expick{justify-content:start;padding-top:22px;gap:12px}.exscore{padding:16px 24px;gap:8px}
 }
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition:none!important}}
