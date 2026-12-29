@@ -1,14 +1,15 @@
 // 화면 전환, 전투 규칙, 채점, 복습, 상점, 기록
 (() => {
-const VERSION = '0.3.3', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
+const VERSION = '0.4.0', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms)), any = a => a[Math.floor(Math.random() * a.length)];
 const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const sfx = Voice.sfx;
-let HANJA = [], MAIN = [], BY = {}, WORDS = [], WBY = {}, EX = {}, STROKES = {}, ITEMS = [], LINES = {}, session = 0, battle = null, B1, B2, cBoard;
+let HANJA = [], MAIN = [], BY = {}, WORDS = [], WBY = {}, EX = {}, STROKES = {}, ITEMS = [], LINES = {}, Q = null, ART = {}, session = 0, battle = null, B1, B2, cBoard;
 
 // ---------- 저장 ----------
-// total: 모은 코인 전체(줄지 않음), wallet: 쓸 수 있는 코인, lv: 모드별 난이도 단계, lost: 이어서 진 횟수
-const db = { name: '', pin: '', total: 0, wallet: 0, stamps: [], secs: {}, chars: {}, words: {}, log: [], ink: [], music: 2, test: false, penOnly: false, lv: { lesson: 1, free: 1 }, lost: { lesson: 0, free: 0 }, speed: { lesson: 1, free: 1 }, plays: 0, items: ['brush'], weapon: 'brush', ally: '', allies: [] };
+// total: 모은 코인 전체(줄지 않음), wallet: 쓸 수 있는 코인, lv: lesson 은 모험에서 열린 퀘스트 번호, free 는 자유 대결 단계, lost: 이어서 진 횟수
+// road: 퀘스트마다 얻은 별, tales: 본 이야기, heat: 잘하면 오르고 지면 내려가는 모험 난이도(-4~8)
+const db = { name: '', pin: '', total: 0, wallet: 0, stamps: [], secs: {}, chars: {}, words: {}, log: [], ink: [], music: 2, road: {}, tales: {}, heat: 0, test: false, penOnly: false, lv: { lesson: 1, free: 1 }, lost: { lesson: 0, free: 0 }, speed: { lesson: 1, free: 1 }, plays: 0, items: ['brush'], weapon: 'brush', ally: '', allies: [] };
 try { Object.assign(db, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
 if (!Array.isArray(db.allies)) db.allies = db.ally ? [db.ally] : [];
 db.allies = [...new Set(db.allies)].filter(Boolean).slice(0, 2);
@@ -37,15 +38,15 @@ function foeSay(key, o = {}) { const t = LINES.foe[key] || LINES.attack[key]; if
 // ---------- 화면 ----------
 let fresh = false; const renew = () => { if (fresh && document.body.dataset.screen === 'home' && !document.querySelector('dialog[open]')) location.reload(); };   // 새 버전을 다 받았으면 홈 화면에서 다시 연다
 function show(name) {
-  session++; Voice.hush(); for (const b of [B1, B2]) b?.off(); bubble('');
-  for (const id of ['home', 'battle', 'result', 'shop', 'cards']) $(id).hidden = id !== name; document.body.dataset.screen = name;
-  if (name !== 'battle') Voice.music(name === 'cards' ? '' : 'home'); if (name === 'home') { battle = null; Stage.scene('home', [rule(db.lv.lesson).boss.id]); paintHome(); renew(); } else if (!history.state?.sub) try { history.pushState({ sub: 1 }, ''); } catch {}
+  session++; Voice.hush(); taleEnd?.('gone'); $('tale').hidden = true; for (const b of [B1, B2]) b?.off(); bubble('');
+  for (const id of ['home', 'map', 'battle', 'result', 'shop', 'cards']) $(id).hidden = id !== name; document.body.dataset.screen = name;
+  if (name !== 'battle') Voice.music(name === 'cards' ? '' : 'home'); if (name === 'home') { battle = null; Stage.scene('home', [rule(here()).boss.id], skinOf(here())); paintHome(); renew(); } else if (!history.state?.sub) try { history.pushState({ sub: 1 }, ''); } catch {}
 }
 addEventListener('popstate', () => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); show('home'); });
 const goHome = () => history.state?.sub ? history.back() : show('home');
 function paintHome() {
   $('coinStat').textContent = bag().wallet; $('stampStat').textContent = `도장 ${db.stamps.length}개`; $('hello').textContent = (db.name ? db.name + ', ' : '') + '한 획씩 써서 마왕을 물리쳐요';
-  for (const [id, m] of [['lvLesson', 'lesson'], ['lvFree', 'free']]) $(id).textContent = `${db.lv[m]}단계 ${rule(db.lv[m]).boss.name}`; wear();
+  $('lvLesson').textContent = `${here()}. ${quest(here()).place}`; $('lvFree').textContent = `${db.lv.free}단계 ${rule(db.lv.free, 'free').boss.name}`; wear();
 }
 const gearAllies = () => (bag().allies || []).map(id => ITEMS.find(i => i.id === id)).filter(Boolean).slice(0, 2);
 const wear = () => Stage.gear(ITEMS.find(i => i.id === bag().weapon) || null, gearAllies()), gearOf = k => ITEMS.find(i => i.id === bag()[k]) || {};
@@ -69,11 +70,21 @@ for (const [id, f] of Object.entries(FOE)) { f.id = id; f.intro ||= [`intro_${id
 const TEAMS = [['dark'], ['imp-blue', 'honse'], ['imp-red', 'ice'], ['mask', 'dark'], ['imp-blue', 'swamp', 'fire'], ['imp-red', 'twin', 'violet'], ['ghost', 'rock', 'gold']], KINGS = ['honse', 'dark', 'ice', 'fire', 'violet', 'gold'], CREW = ['imp-red', 'swamp', 'ghost', 'twin', 'imp-blue', 'mask', 'rock'];
 const team = L => (TEAMS[L - 1] || [CREW[L * 2 % 7], CREW[(L * 2 + 3) % 7], KINGS[(L - 8) % 6]]).map(id => FOE[id]);
 // 단계가 오르면 악당 체력이 늘고, 더 자주(gap초) 더 세게(power) 공격하고, 새 글자가 나온다. db.speed: 아이가 실제로 쓰는 빠르기(1이 보통, 작을수록 빠름)
-const rule = (L, m) => ({ max: Math.min(130, 30 + 6 * (L - 1)), gap: Math.max(1.05, 1.6 * .965 ** (L - 1)) * (m === 'free' ? 9.5 : pace(L)) * Math.max(.6, Math.min(1.25, db.speed[m] || 1)), power: Math.min(7, 3 + Math.floor((L - 1) / 7)), foes: team(L), boss: team(L).at(-1) });
+function rule(L, m) { // 모험에서는 퀘스트마다 정해 둔 악당이 나오고, heat 만큼 조금 더 어렵거나 쉬워진다
+  const free = m === 'free', foes = free ? team(L) : quest(L).foes.map(id => FOE[id]), h = free ? 0 : db.heat;
+  if (!free) return { max: Math.round(Math.min(110, 30 + 4.2 * (L - 1)) * (h < 0 ? 1 + h * .05 : 1)), gap: quest(L).ease * pace(L) * Math.max(.6, Math.min(1.6, db.speed[m] || 1)) * (h > 0 ? .94 ** h : 1.15 ** -h), power: L < 18 ? 3 : L < 43 ? 4 : 5, foes, boss: foes.at(-1) }; // ease: 보통 아이가 첫판에 열에 일곱여덟 번 이기도록 퀘스트마다 맞춘 여유
+  return { max: Math.round(Math.min(130, 30 + 6 * (L - 1))), gap: Math.max(1.05, 1.6 * .965 ** (L - 1)) * 9.5 * Math.max(.6, Math.min(1.25, db.speed[m] || 1)), power: Math.min(7, 3 + Math.floor((L - 1) / 7)), foes, boss: foes.at(-1) };
+}
+// ---------- 모험: 퀘스트 번호가 곧 배우는 단계다 ----------
+const testRoad = {}, road = () => db.test ? testRoad : db.road, quest = n => Q.quests[n - 1], LAST = 52, openTo = () => db.test ? LAST : Math.min(LAST, db.lv.lesson), chapOf = n => Q.chapters.findIndex(c => n <= c.to), skinOf = n => quest(n).foes.length > 2 && n !== 7 ? undefined : Q.chapters[chapOf(n)].skin;   // 우두머리 퀘스트는 우두머리의 배경
+function here() { const o = openTo(); for (let n = 1; n <= o; n++) if (!road()[n]) return n; return o; }   // 다음에 갈 곳: 열린 곳 가운데 아직 별이 없는 첫째
+const newOf = n => pool(n).slice(n > 1 ? pool(n - 1).length : 0), chaptersWon = () => Q.chapters.filter(c => { for (let n = c.from; n <= c.to; n++) if (!road()[n]) return false; return true; }).length;   // newOf: 이 퀘스트에서 되찾는 글자
+const TITLE = ['견습 붓잡이', '샘골 지킴이', '숲의 지킴이', '바다의 지킴이', '도시의 지킴이', '사막의 지킴이', '글자 나라의 영웅'];
 const pool = L => MAIN.slice(0, MAIN.filter(h => h.level === '8급' && h.step <= L).length + Math.max(0, L - 7) * 10);
 const pace = L => { const P = pool(L).slice(-30); return 3.5 + 1.1 * P.reduce((s, h) => s + h.n, 0) / P.length; };   // 이 단계 글자 하나를 쓰는 데 걸리는 시간(초) 어림. 획이 많은 단계에서는 악당도 느려진다
 function order(L) { // 지난번에 약했던 글자 → 복습 날짜가 된 글자 → 처음 보는 글자(배우는 순서) → 오래전에 본 글자
-  const d = today(); return pool(L).map((h, i) => { const s = stat(h.char), k = s.again ? 0 : s.due && s.due <= d ? 1 : !s.seen ? 2 : 3; return { h, k, r: k === 2 ? i + Math.random() * 2 * !!i : (Date.parse(s.last) || 0) / 864e5 + Math.random() }; }).sort((a, b) => a.k - b.k || a.r - b.r).map(x => x.h);
+  const F = new Set(newOf(L).map(h => h.char)), d = today(), all = pool(L).map((h, i) => { const s = stat(h.char), k = s.again ? 0 : s.due && s.due <= d ? 1 : !s.seen ? 2 : 3; return { h, k, r: k === 2 ? i + Math.random() * 2 * !!i : (Date.parse(s.last) || 0) / 864e5 + Math.random() }; }).sort((a, b) => a.k - b.k || a.r - b.r).map(x => x.h);
+  const now = all.filter(h => F.has(h.char)), old = all.filter(h => !F.has(h.char)), out = []; while (now.length || old.length) out.push(...now.splice(0, 2), ...old.splice(0, 1)); return out;   // 이 퀘스트의 새 글자 둘에 복습 하나
 }
 function pickWord(b) { // 첫 단어는 東海. 그다음은 이 단계에서 배운 글자로 된 단어를 적게 써 본 것부터
   const d = db.words; if (!d['東海'] && !b.word) return b.word = WBY['東海']; const P = new Set(pool(b.L + 1).map(h => h.char)), n = w => [...w.w].reduce((s, c) => s + BY[c].n, 0);
@@ -84,9 +95,9 @@ function pickWord(b) { // 첫 단어는 東海. 그다음은 이 단계에서 �
 let msgT; function msg(t, ms = 1900) { $('msg').textContent = t; $('txt').classList.toggle('saying', !!t); clearTimeout(msgT); msgT = setTimeout(() => $('txt').classList.remove('saying'), ms); }
 function paintHp() { const b = battle; $('hpBar').style.width = Math.max(0, b.hp) / b.max * 100 + '%'; $('hpNum').textContent = `${Math.max(0, b.hp)} / ${b.max}`; $('foeName').textContent = b.boss.name; $('foeOrder').textContent = b.foes.length > 1 ? `악당 ${b.wave + 1}/${b.foes.length}` : ''; $('meBar').style.width = b.me / ME * 100 + '%'; $('meNum').textContent = `${b.me} / ${ME}`; }
 function paintScore() { const p = battle.task.points; $('score').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i > p ? 'off' : ''}"></i>`).join('') + `<span>${p}점</span>`; }
-function startBattle(mode) {
-  show('battle'); const L = db.lv[mode], r = rule(L, mode), b = battle = { mode, L, ...r, base: r, total: r.max, wave: -1, me: ME, two: false, over: false, acting: 0, line: Promise.resolve(), score: 0, got: [], used: {}, retry: {}, said: {}, i: 0, queue: mode === 'lesson' ? order(L) : [] };
-  $('battle').dataset.mode = mode; meet(b); $('meName').textContent = db.name || '나'; $('purse').classList.remove('on'); $('panel').classList.remove('two'); $('cap1').textContent = $('cap2').textContent = ''; wear(); Stage.scene('battle', r.foes.map(f => f.id)); paintHp(); touched = Date.now();
+function startBattle(mode, n) {
+  show('battle'); const L = mode === 'lesson' ? n || here() : db.lv.free, r = rule(L, mode), b = battle = { mode, L, ...r, base: r, total: r.max, wave: -1, me: ME, two: false, over: false, acting: 0, line: Promise.resolve(), score: 0, got: [], used: {}, retry: {}, said: {}, i: 0, queue: mode === 'lesson' ? order(L) : [] };
+  $('battle').dataset.mode = mode; meet(b); $('meName').textContent = db.name || '나'; $('purse').classList.remove('on'); $('panel').classList.remove('two'); $('cap1').textContent = $('cap2').textContent = ''; wear(); Stage.scene('battle', r.foes.map(f => f.id), mode === 'lesson' ? skinOf(L) : undefined); paintHp(); touched = Date.now();
   foeSay(db.plays ? any(b.boss.intro) : b.boss.intro[0]); Voice.music(b.foes.length > 1 ? 'battle' : 'boss'); if (db.plays < 3) guide(mode === 'free' ? 'start_free' : 'start_lesson'); ask(); newCharge(b, .4); if (mode === 'lesson') for (const p of ['g8', 'foe', 'g7']) Voice.load(p);
 }
 function meet(b) { // 다음 악당의 체력, 빠르기, 공격력을 정한다
@@ -164,21 +175,59 @@ function learn(h, p) { // 두 번 연속 잘 쓰면 복습 졸업, 그 뒤 1일 
 }
 function learnWord(w) { if (db.test) return; const s = db.words[w.w] ||= { n: 0 }; s.n++; s.last = today(); save(); }
 async function end(win) {
-  const b = battle, me = session, m = b.mode; b.over = true; b.task = null; for (const x of [B1, B2]) x.off(); $('hint').disabled = $('fire').disabled = true; Stage.charge(null); bubble('');
-  const gain = win ? Math.round(b.score) + 10 + 2 * b.L : Math.max(3, Math.round(b.score / 2)), had = bag().wallet, to = win ? b.L + (b.me >= ME * .75 ? 2 : 1) : Math.max(1, b.L - (db.lost[m] || b.L > 5 ? 2 : 1));   // 거의 안 맞고 이기면 두 단계 어렵게, 높은 단계에서 지거나 이어서 지면 두 단계 쉽게
-  if (!db.test) { db.wallet += gain; db.total += gain; db.lost[m] = win ? 0 : db.lost[m] + 1; db.lv[m] = to; db.plays++; save(); } log('전투 끝', m === 'free' ? '자유 대결' : '수업', `${b.L}단계, ${b.got.length}글자`, win ? '승리' : '패배', 0, `코인 ${gain}`);
+  const b = battle, me = session, m = b.mode, q = m === 'lesson' ? quest(b.L) : null, stars = !win ? 0 : b.me >= ME * .6 ? 3 : b.me >= ME * .25 ? 2 : 1, first = !!q && win && !road()[b.L]; b.over = true; b.task = null; for (const x of [B1, B2]) x.off(); $('hint').disabled = $('fire').disabled = true; Stage.charge(null); bubble('');
+  const gain = win ? Math.round(b.score) + 10 + 2 * b.L + (first ? q.foes.length > 2 ? 50 : 20 : 0) : Math.max(3, Math.round(b.score / 2)), had = bag().wallet, to = win ? b.L + (b.me >= ME * .75 ? 2 : 1) : Math.max(1, b.L - (db.lost[m] || b.L > 5 ? 2 : 1));   // 거의 안 맞고 이기면 두 단계 어렵게, 높은 단계에서 지거나 이어서 지면 두 단계 쉽게
+  if (!db.test) { db.wallet += gain; db.total += gain; if (q) { db.heat = Math.max(-4, Math.min(8, db.heat + (win ? +(b.me >= ME * .4) : db.lost[m] ? -2 : -1))); if (win) db.lv.lesson = Math.min(LAST, Math.max(db.lv.lesson, b.L + 1)); } else db.lv.free = to; db.lost[m] = win ? 0 : db.lost[m] + 1; db.plays++; }
+  if (q && win) road()[b.L] = Math.max(road()[b.L] || 0, stars); if (!db.test) save(); log('전투 끝', q ? '모험' : '자유 대결', q ? `${b.L}. ${q.place}, ${b.got.length}글자, 난이도 ${db.heat}` : `${b.L}단계, ${b.got.length}글자`, win ? '승리' + (q ? ` 별 ${stars}` : '') : '패배', 0, `코인 ${gain}`);
   if (win) {
     foeSay(`lose_${b.boss.id}_1`, { now: true }); sfx.win(); await Stage.defeat(); if (me !== session) return;
     const p = $('purse'), n = Math.min(34, gain); let k = 0; p.textContent = had; p.classList.add('on'); await sleep(60); const r = p.getBoundingClientRect(); await Stage.coins(n, { x: r.left + 22, y: r.top + r.height / 2 }, () => { k++; sfx.coin(); p.textContent = Math.round(had + gain * k / n); }); await sleep(350);
   } else { foeSay('win_1', { now: true }); sfx.lose(); await Stage.beaten(); await sleep(1500); }
-  if (me !== session) return; finish(b, win, gain, to);
+  if (me !== session) return; if (q && win && q.end.length && !told('e' + b.L)) { if (!await story(b.L, 'end')) return; hear('e' + b.L); } finish(b, win, gain, to, q, stars, first);
 }
-function finish(b, win, gain, to) {
-  show('result'); $('resTitle').textContent = win ? b.foes.length > 1 ? `악당 ${b.foes.length}명을 모두 물리쳤어요!` : `${b.boss.name}을 물리쳤어요!` : '아쉬워요! 다시 도전해요'; $('resCoin').textContent = `+${gain}`; const next = rule(to).boss.name;
-  $('resSub').textContent = db.test ? '테스트 모드라서 저장하지 않았어요.' : win ? `다음은 ${to}단계 ${next}이에요. ${to > b.L + 1 ? '아주 잘해서 두 단계 올라가요!' : '조금 더 강해져요.'}` : to < b.L ? `다음 판은 ${to}단계예요. 조금 쉬워져요.` : '이번에는 꼭 이길 수 있어요.'; $('again').dataset.mode = b.mode; guide(win ? 'win' : 'lose');
+function finish(b, win, gain, to, q, stars, first) {
+  show('result'); won = q && win ? { n: b.L, stars, first } : null; $('resStars').hidden = !stars || !q; [...$('resStars').children].forEach((e, i) => e.classList.toggle('off', i >= stars)); $('resTitle').textContent = q && win ? '퀘스트 성공!' : win ? b.foes.length > 1 ? `악당 ${b.foes.length}명을 모두 물리쳤어요!` : `${b.boss.name}을 물리쳤어요!` : '아쉬워요! 다시 도전해요'; $('resCoin').textContent = `+${gain}`; const next = q ? '' : rule(to, 'free').boss.name; $('again').textContent = q ? win ? '한 번 더' : '다시 도전' : '한 번 더'; $('again').className = q && win ? 'tile' : 'big'; $('resMap').className = q && win ? 'big' : 'tile'; $('resMap').hidden = !q; $('again').dataset.n = b.L;
+  $('resSub').textContent = db.test ? '테스트 모드라서 저장하지 않았어요.' : q ? win ? `${b.L}. ${q.place}${first ? ' · 처음 깬 선물도 받았어요!' : stars < 3 ? ' · 덜 맞으면 별을 더 받아요' : ''}` : '다음 판은 조금 쉬워져요. 이번에는 꼭 이길 수 있어요!' : win ? `다음은 ${to}단계 ${next}이에요. ${to > b.L + 1 ? '아주 잘해서 두 단계 올라가요!' : '조금 더 강해져요.'}` : to < b.L ? `다음 판은 ${to}단계예요. 조금 쉬워져요.` : '이번에는 꼭 이길 수 있어요.'; $('again').dataset.mode = b.mode; guide(win ? 'win' : 'lose');
   const best = new Map(); for (const { h, p } of b.got) best.set(h.char, { h, p: Math.max(p, best.get(h.char)?.p || 0) });
   $('resList').replaceChildren(...[...best.values()].map(({ h, p }) => { const li = document.createElement('li'), c = document.createElement('b'); c.textContent = h.char; li.append(c, `${both(h)} · ${p}점`); return li; }));
 }
+
+// ---------- 이야기 ----------
+// 대사 안의 {水} 는 "물 수"로 읽고, 화면에는 한자를 함께 보여 준다
+let taleEnd = null, won = null; const told = k => !db.test && db.tales[k], hear = k => { if (!db.test) { db.tales[k] = 1; save(); } }, plain = t => t.replace(/\{(.)\}/g, (_, c) => both(BY[c]));
+const FACE = { brush: [.86, .19, .34], dark: [.47, .19, .36], ice: [.48, .19, .38], fire: [.5, .19, .4], rock: [.42, .26, .42], twin: [.46, .28, .62], swamp: [.45, .4, .62], ghost: [.4, .36, .66], gold: [.44, .29, .58], 'imp-blue': [.48, .45, .82], 'imp-red': [.48, .45, .82], violet: [.48, .15, .36], mask: [.44, .33, .54], honse: [.46, .15, .4] };
+function face(who) { // 말하는 이의 얼굴. 한획은 주인공이 든 붓이다
+  const cv = $('taleFace'), im = who === 'brush' ? heroPic : Road.pic(who), f = FACE[who]; cv.hidden = !im?.width || !f; if (cv.hidden) return; const c = cv.getContext('2d'), s = f[2] * im.width; cv.width = cv.height = 220; c.fillStyle = who === 'brush' ? '#d8f1ff' : '#3a2530'; c.fillRect(0, 0, 220, 220); c.drawImage(im, f[0] * im.width - s / 2, f[1] * im.height - s / 2, s, s, 0, 0, 220, 220);
+}
+async function tell(list, pack, onLine) { // list: [누가, 글, 음성 이름]. 끝까지 보면 true, 다른 화면으로 가면 false
+  const me = session, box = $('tale'); box.hidden = false; Voice.load(pack);
+  for (let i = 0; i < list.length; i++) {
+    const [who, t, key] = list[i], f = FOE[who], go = $('taleNext'); $('taleWho').textContent = f ? f.name : who === 'brush' ? '한획' : ''; $('taleWho').hidden = who === 'say'; box.dataset.who = f && !(who === 'imp-blue' && /^(25|26|49)/.test(key)) ? 'foe' : who; face(who); onLine?.(i); if (document.body.dataset.screen === 'tale') Stage.talk(who);
+    $('taleLine').replaceChildren(...t.split(/(\{.\})/).filter(Boolean).map(x => { if (x[0] !== '{') return x; const b = document.createElement('b'), h = document.createElement('i'); h.textContent = x[1]; b.append(h, both(BY[x[1]])); return b; }));
+    go.textContent = i < list.length - 1 ? '다음' : '좋아, 가자!'; go.disabled = true; go.classList.remove('nudge'); let on = true; setTimeout(() => { if (on) go.disabled = false; }, 700);
+    Voice.say([[pack, key, plain(t)]], { now: true, foe: !!f, rate: f?.rate || 1 }).then(() => { if (on && me === session) go.classList.add('nudge'); }); const r = await new Promise(res => taleEnd = res); on = false; taleEnd = null; if (r === 'gone' || me !== session) return false; Voice.hush(); if (r === 'skip') break;
+  }
+  box.hidden = true; return true;
+}
+const lines = (L, key) => L.map((l, i) => [...l, key + i]);
+function story(n, part) { const L = quest(n)[part], f = L.find(l => FOE[l[0]]); show('tale'); Stage.scene('story', [f ? f[0] : quest(n).foes.at(-1)], Q.chapters[chapOf(n)].skin, part === 'end'); wear(); return tell(lines(L, `${n}${part[0]}`), 'q' + (chapOf(n) + 1)); }
+
+// ---------- 모험 지도 ----------
+let heroPic = null, bannerT; const heroSrc = () => ART.heroWeapons?.[bag().weapon] || ART.hero;
+function banner(t, ms = 3600) { const b = $('banner'); b.textContent = t; b.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('on'), ms); }
+function paintQuest(n) { // 아래 칸: 고른 퀘스트의 할 일과 되찾을 글자
+  const q = quest(n), can = n <= openTo(), s = road()[n] || 0, c = Q.chapters[chapOf(n)]; $('quest').dataset.n = n; $('mapTitle').textContent = `${chapOf(n) + 1}장 ${c.name}`; $('rank').textContent = TITLE[chaptersWon()]; $('qNo').textContent = n; $('quest').classList.toggle('boss', n === c.to); $('qPlace').textContent = can ? q.place : '아직 갈 수 없어요'; $('qGoal').textContent = can ? q.goal : '앞에 있는 곳을 먼저 되찾아요'; $('go').disabled = !can; $('go').textContent = s ? '다시 가기' : '출발!'; $('qTale').hidden = !can || !(told('o' + n) || s);
+  $('qChars').hidden = !can; $('qChars').replaceChildren(...(can ? newOf(n) : []).map(h => { const b = document.createElement('button'), i = document.createElement('b'); i.textContent = h.char; b.append(i, both(h)); b.classList.toggle('got', stat(h.char).seen > 0); b.onclick = () => Voice.say([vChar(h)], { now: true }); return b; })); $('qChars').scrollTo(0, 0);
+}
+async function openMap(sel) { // 방금 깬 곳이 있으면 그곳의 색이 돌아오는 것부터 보여 준다
+  show('map'); const me = session, w = won; won = null; const next = here(), at = w?.first ? w.n : sel || next; Voice.load('q' + (chapOf(at) + 1)); banner('', 0); $('quest').hidden = false; $('map').classList.remove('telling');
+  if (!told('p')) { $('quest').hidden = true; await Road.full(true); if (me !== session) return; $('map').classList.add('telling'); if (!await tell(lines(Q.prologue, 'p'), 'q1', i => { if (!i) Road.over(); if (i === 1) sfx.night(); if (i === 2) Road.fade(); })) return Road.full(false); hear('p'); $('quest').hidden = false; $('map').classList.remove('telling'); await Road.full(false); }
+  const r = { ...road() }; if (w?.first) delete r[w.n]; paintQuest(at); await Road.open({ road: r, open: w?.first && !db.test ? Math.max(w.n, Object.keys(r).length ? Math.min(openTo(), w.n) : 1) : openTo(), sel: at, hero: heroSrc() }, n => { paintQuest(n); }); if (me !== session || !w?.first) return;
+  $('go').disabled = true; sfx.win(); const c = Q.chapters[chapOf(w.n)]; if (w.n === c.to && chaptersWon() > 0) setTimeout(() => { if (me === session) banner(`${c.name}, 모두 되찾았어요! 새 칭호는 ${TITLE[chaptersWon()]}!`, 4600); }, 1700);
+  const ok = await Road.won(w.n, w.stars, next); if (me !== session) return; if (!ok) await Road.open({ road: road(), open: openTo(), sel: next, hero: heroSrc() }, paintQuest); if (me === session) paintQuest(next); if (w.n === LAST && !told('z')) { $('quest').hidden = true; if (await tell(lines(Q.epilogue, 'z'), 'q6', i => { if (!i) Road.over(); })) { hear('z'); $('quest').hidden = false; Road.whole(false); } }
+}
+async function startQuest(n) { if (n > openTo()) return; if (!told('o' + n)) { if (!await story(n, 'open')) return; hear('o' + n); } startBattle('lesson', n); }
+async function retell(n) { if (await story(n, 'open') && (!road()[n] || !quest(n).end.length || await story(n, 'end'))) openMap(n); }
 
 // ---------- 자유 대결: 아무 한자나 써서 공격 ----------
 const power = h => Math.min(10, 2 + Math.ceil(h.n / 2)), seen = bd => bd.guess?.sure ? BY[bd.guess.best.char] : null;
@@ -251,24 +300,24 @@ function paintOrders(lv) {
 }
 
 async function boot() {
-  const get = u => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); }); let art, recog; [HANJA, WORDS, STROKES, ITEMS, LINES, EX, art, recog] = await Promise.all(['hanja', 'words', 'strokes', 'items', 'lines', 'examples', 'art', 'recog'].map(n => get(`data/${n}.json`)));
+  const get = u => fetch(u).then(r => { if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); }); let art, recog; [HANJA, WORDS, STROKES, ITEMS, LINES, EX, art, recog, Q] = await Promise.all(['hanja', 'words', 'strokes', 'items', 'lines', 'examples', 'art', 'recog', 'quests'].map(n => get(`data/${n}.json`)));
   MAIN = HANJA.filter(h => h.level !== '마법'); BY = Object.fromEntries(HANJA.map(h => [h.char, h])); WBY = Object.fromEntries(WORDS.map(w => [w.w, w])); WORDS = WORDS.filter(w => !w.x);   // 단어 마법에는 배우는 한자 두 글자로 된 단어만 쓴다
   B1 = new Board($('board'), STROKES, () => db.penOnly); B2 = new Board($('board2'), STROKES, () => db.penOnly); cBoard = new Board($('cBoard'), STROKES, () => db.penOnly); for (const b of [B1, B2]) b.onStroke = () => onInk(b);
   Recognizer.build(STROKES, c => ({ '8급': 1.6, '7급': 1, '마법': .8, '6급': .4, '5급': 0 })[BY[c].level]); Recognizer.load(recog);
   $('tabs').replaceChildren(...LEVELS.map(l => { const b = document.createElement('button'); b.textContent = l; b.onclick = () => { tab = l; paintDeck(); openCard(HANJA.find(h => h.level === l)); }; return b; })); $('orderLevel').replaceChildren(...LEVELS.map(l => new Option(l, l))); $('orderLevel').onchange = e => paintOrders(e.target.value);
-  await Stage.init(art, STROKES, ITEMS); show('home');
-  $('play').onclick = () => startBattle('lesson'); $('playFree').onclick = () => startBattle('free'); $('again').onclick = e => startBattle(e.target.dataset.mode); $('toShop').onclick = $('resShop').onclick = openShop;
+  ART = art; heroPic = new Image(); heroPic.src = art.hero; await Stage.init(art, STROKES, ITEMS); Road.init({ ...Q, by: BY, art }); show('home');
+  $('play').onclick = () => openMap(); $('go').onclick = () => startQuest(+$('quest').dataset.n); $('qTale').onclick = () => retell(+$('quest').dataset.n); $('taleNext').onclick = () => taleEnd?.('next'); $('taleSkip').onclick = () => taleEnd?.('skip'); $('resMap').onclick = () => openMap(won ? undefined : +$('again').dataset.n); $('mapAll').onclick = () => Road.whole(!Road.isWhole); $('map').addEventListener('zoomed', () => $('mapAll').textContent = Road.isWhole ? '가까이 보기' : '전체 지도'); $('playFree').onclick = () => startBattle('free'); $('again').onclick = e => startBattle(e.target.dataset.mode, +e.target.dataset.n); $('toShop').onclick = $('resShop').onclick = openShop;
   $('hint').onclick = () => hint(false); $('fire').onclick = fire; $('wordBtn').onclick = toggleWord; $('idea').onclick = idea; $('wipe').onclick = () => { if (!battle?.task?.free) return; for (const b of battle.two ? [B1, B2] : [B1]) { if (b.strokes.length) ink('지움' + (b.guess?.best?.char || ''), b.points()); b.free(); } msg(''); paintGuess(); };
   $('undo').onclick = () => { if (!battle?.task?.free) return; const b = battle.two && B2.strokes.length ? B2 : B1; b.undo(); };
   $('say').onclick = () => { const t = battle?.task; if (t?.hs) Voice.say(t.w ? [...t.hs.map(vChar), vWord(t.w)] : [vChar(t.hs[0])], { now: true }); else if (t?.free && seen(B1)) Voice.say([vChar(seen(B1))], { now: true }); };
   $('cSay').onclick = () => Voice.say([vChar(card)], { now: true }); $('toCards').onclick = () => { show('cards'); paintDeck(); openCard(card?.level === tab ? card : HANJA.find(h => h.level === tab)); }; $('cShow').onclick = playCard; $('cTrace').onclick = trace; for (const b of document.querySelectorAll('.goHome')) b.onclick = goHome;
   $('gear').onclick = openPin; $('pinCancel').onclick = () => $('pin').close();
   $('pinForm').onsubmit = e => { e.preventDefault(); const v = $('pinInput').value; if (!/^\d{4}$/.test(v)) return $('pinErr').textContent = '숫자 네 자리를 넣어 주세요'; if (!db.pin) { db.pin = v; save(); } else if (db.pin !== v) return $('pinErr').textContent = '비밀번호가 달라요'; $('pin').close(); openSettings(); };
-  $('heroName').oninput = e => { db.name = e.target.value.trim(); save(); }; $('testMode').onchange = e => { db.test = e.target.checked; save(); }; $('musicVol').onchange = e => { db.music = +e.target.value; save(); Voice.volume(db.music); }; $('penOnly').onchange = e => { db.penOnly = e.target.checked; save(); }; for (const [id, m] of [['setLesson', 'lesson'], ['setFree', 'free']]) $(id).onchange = e => { db.lv[m] = Math.max(1, Math.min(60, Math.round(+e.target.value) || 1)); db.lost[m] = 0; e.target.value = db.lv[m]; save(); };
+  $('heroName').oninput = e => { db.name = e.target.value.trim(); save(); }; $('testMode').onchange = e => { db.test = e.target.checked; save(); }; $('musicVol').onchange = e => { db.music = +e.target.value; save(); Voice.volume(db.music); }; $('penOnly').onchange = e => { db.penOnly = e.target.checked; save(); }; for (const [id, m] of [['setLesson', 'lesson'], ['setFree', 'free']]) $(id).onchange = e => { db.lv[m] = Math.max(1, Math.min(m === 'lesson' ? LAST : 60, Math.round(+e.target.value) || 1)); db.lost[m] = 0; e.target.value = db.lv[m]; save(); };
   $('logCopy').onclick = async e => { try { await navigator.clipboard.writeText($('logText').value); e.target.textContent = '복사했어요'; } catch { $('logText').select(); e.target.textContent = '직접 복사해 주세요'; } };
   $('logShare').hidden = !navigator.share; $('logShare').onclick = () => navigator.share({ text: $('logText').value }).catch(() => {}); $('logClear').onclick = () => { db.log = []; db.ink = []; save(); $('logText').value = ''; }; $('setClose').onclick = () => $('settings').close(); $('settings').onclose = () => { if (document.body.dataset.screen === 'home') show('home'); };
   document.addEventListener('contextmenu', e => { if (!e.target.closest('textarea,input')) e.preventDefault(); }); addEventListener('resize', () => setTimeout(() => { if (battle) { Stage.settle(); fit($('hun')); } }, 60));
-  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__t = { db, save, get battle() { return battle; }, get boards() { return [B1, B2]; }, get data() { return { HANJA, WORDS, BY, WBY, ITEMS }; }, rule, pool, order, team, FOE, cast: (...a) => Stage.cast(...a) }; // 자동 시험용
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__t = { db, save, get battle() { return battle; }, get boards() { return [B1, B2]; }, get data() { return { HANJA, WORDS, BY, WBY, ITEMS }; }, rule, pool, order, team, FOE, quest, newOf, here, startBattle, startQuest, openMap, cast: (...a) => Stage.cast(...a) }; // 자동 시험용
   Voice.volume(db.music); document.body.dataset.ready = '1'; Voice.load('g8'); Voice.load('foe'); Voice.load('guide');
   if ('serviceWorker' in navigator && window.top === window && location.protocol === 'https:') { // 오프라인 실행과 자동 업데이트. 다른 앱에 갔다가 돌아올 때도 새 버전이 있는지 본다
     const sw = navigator.serviceWorker; let had = !!sw.controller; sw.addEventListener('controllerchange', () => { fresh = had; had = true; renew(); });

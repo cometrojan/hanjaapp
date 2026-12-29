@@ -53,6 +53,7 @@ function place() { // 쓰기판을 뺀 빈 곳에 두 캐릭터를 세운다 →
     const tall = H > W * 1.05, m = Math.min(W, H);
     return tall ? { hero: [W * .42, H * .37, Math.min(W * .36, H * .185)], foe: [W * .82, H * .2, m * .15] } : { hero: [W * .6, H * .555, m * .305], foe: [W * .885, H * .3, m * .18] };
   }
+  if (mode === 'story') { const tall = H > W, r = tall ? Math.min(W * .21, H * .15) : Math.min(W * .17, H * .235), y = H * (tall ? .37 : .39); return { foe: [W * .73, y, r], hero: [W * .27, y + r * .06, r * .98] }; }   // 이야기 장면: 아래는 대사 칸
   const p = document.getElementById('panel')?.getBoundingClientRect(), top = 92, side = p && p.width && p.left > W * .2 && p.height > H * .55;
   const w = side ? p.left - 6 : W, h = (side ? H : p && p.height ? p.top - 6 : H) - top;
   if (w > h * 1.15) { const r = Math.min(w * .2, h * .37); return { foe: [w * .72, top + h * .5, r], hero: [w * .26, top + h * .52, r * .94] }; }
@@ -356,7 +357,7 @@ function coins(n, to, tick) { // 악당에게서 코인이 쏟아져 나와 코�
 function frame(ts) {
   const gapMs = ts - last, dt = Math.min(.05, gapMs / 1000 || 0); last = ts; now += dt;
   if (gapMs > 26 && gapMs < 200) slow++; else slow = Math.max(0, slow - .4); if (slow > 90 && topDpr > 1) { slow = 0; topDpr = topDpr > 1.3 ? 1.25 : 1; layout(); } // 느린 기기에서는 그림을 조금 거칠게
-  const on = !document.hidden && !['cards', 'shop'].includes(document.body.dataset.screen), k = 1 - .002 ** dt;
+  const on = !document.hidden && !['cards', 'shop', 'map'].includes(document.body.dataset.screen), k = 1 - .002 ** dt;
   for (const c of [foe, hero]) { c.x += (c.tx - c.x) * k; c.y += (c.ty - c.y) * k; c.r += (c.tr - c.r) * k; if (c.wet > 0) c.wet = Math.max(0, c.wet - dt); magic.tick(c, dt); }
   g.setTransform(1, 0, 0, 1, 0, 0); if (on && bg) g.drawImage(bg, 0, 0);
   shake *= .001 ** dt; g.setTransform(dpr, 0, 0, dpr, rnd(-shake, shake) * dpr, rnd(-shake, shake) * dpr);
@@ -383,8 +384,11 @@ const api = window.Stage = {
     await Promise.all([...Object.entries(a.heroWeapons || {}).map(([id, src]) => load(src).then(i => { if (i) { img.heroByWeapon[id] = i; delete medals[id]; } })), ...items.map(it => load(a.items?.[it.id]).then(i => it.im = i)), document.fonts?.load('900 40px "Han Text"', items.map(i => i.face).join('')).catch(() => {})]);
     dress('dark'); layout(); addEventListener('resize', layout); requestAnimationFrame(frame);
   },
-  // 악당 이름을 차례대로 준다. 맨 뒤가 우두머리이고 배경도 우두머리를 따른다
-  scene(m, ids = ['dark']) { mode = m; charge = null; line = ids.slice(1); skin = ids[ids.length - 1]; for (const c of [foe, hero]) reset(c); hero.swing = 0; if (ids[0] !== foeId) dress(ids[0]); settle(true); paintBg(); if (m === 'battle') return enter(); },
+  // 악당 이름을 차례대로 준다. 맨 뒤가 우두머리이고, sk 를 주지 않으면 배경도 우두머리를 따른다. alone: 악당 없이 시작
+  scene(m, ids = ['dark'], sk, alone) { mode = m; charge = null; line = ids.slice(1); skin = sk || ids[ids.length - 1]; for (const c of [foe, hero]) reset(c); hero.swing = 0; if (ids[0] !== foeId) dress(ids[0]); settle(true); paintBg(); if (alone) foe.show = 0; else if (m !== 'home') return enter(); },
+  talk(who) { // 이야기에서 말하는 쪽이 움직인다
+    if (pics[who]) { if (who !== foeId || foe.show < .5) { reset(foe); dress(who); enter(); } run(300, p => { foe.lunge = Math.sin(p * Math.PI) * .22; }); } else if (who === 'brush') { const h = hand(hero); burst(h.x, h.y, 16, ['#8bd6ff', '#ffffff'], hero.r * 1.3, { g: 0, r: 9 }); }
+  },
   async next(id) { // 쓰러진 악당이 물러나고 다음 악당이 앞으로 나온다
     charge = null; const b = body(foe); for (let i = 0; i < 2; i++) { burst(b.x + rnd(-.6, .6) * foe.r, b.y + rnd(-.6, .6) * foe.r, 34, ['#ffcf4a', '#ffffff', MIST[foeId] || '#ff7a4a'], foe.r * 4.4); foe.hit = 1; shake = calm ? 0 : 8; await wait(120); }
     await run(480, p => { foe.sink = p; foe.show = 1 - p; }); reset(foe); foe.show = 0; line = line.slice(1); await pics[id]?.img?.decode?.().catch(() => {}); dress(id); await enter();
