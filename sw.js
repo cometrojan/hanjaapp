@@ -1,5 +1,5 @@
 // 오프라인 실행용. 파일을 고치면 CACHE 숫자를 올린다(js/app.js 의 VERSION 과 같게). 올리지 않으면 이미 설치한 기기에는 옛 파일이 그대로 남는다.
-const CACHE = 'hanhoek-0.3.2';
+const CACHE = 'hanhoek-0.3.3';
 const FILES = ['./', 'index.html', 'manifest.json', 'css/style.css', 'js/hanzi-writer.min.js', 'js/voice.js', 'js/recognize.js', 'js/board.js', 'js/magic.js', 'js/stage.js', 'js/app.js',
   'data/hanja.json', 'data/words.json', 'data/examples.json', 'data/strokes.json', 'data/items.json', 'data/lines.json', 'data/art.json', 'data/recog.json',
   'data/voice/g8.json', 'data/voice/g7.json', 'data/voice/g6.json', 'data/voice/g5.json', 'data/voice/x8.json', 'data/voice/x7.json', 'data/voice/x6.json', 'data/voice/x5.json', 'data/voice/foe.json', 'data/voice/guide.json',

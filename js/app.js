@@ -1,6 +1,6 @@
 // 화면 전환, 전투 규칙, 채점, 복습, 상점, 기록
 (() => {
-const VERSION = '0.3.2', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
+const VERSION = '0.3.3', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms)), any = a => a[Math.floor(Math.random() * a.length)];
 const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const sfx = Voice.sfx;
