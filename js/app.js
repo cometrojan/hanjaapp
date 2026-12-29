@@ -1,6 +1,6 @@
 // 화면 전환, 전투 규칙, 채점, 복습, 상점, 기록
 (() => {
-const VERSION = '0.5.0', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
+const VERSION = '0.5.1', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms)), any = a => a[Math.floor(Math.random() * a.length)];
 const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const sfx = Voice.sfx;
@@ -9,7 +9,7 @@ let HANJA = [], MAIN = [], BY = {}, WORDS = [], WBY = {}, EX = {}, STROKES = {},
 // ---------- 저장 ----------
 // total: 모은 코인 전체(줄지 않음), wallet: 쓸 수 있는 코인, lv: lesson 은 모험에서 열린 퀘스트 번호, free 는 자유 대결 단계, lost: 이어서 진 횟수
 // road: 퀘스트마다 얻은 별, tales: 본 이야기, heat: 잘하면 오르고 지면 내려가는 모험 난이도(-4~8)
-const db = { name: '', pin: '', total: 0, wallet: 0, stamps: [], secs: {}, chars: {}, words: {}, log: [], ink: [], music: 2, road: {}, tales: {}, heat: 0, test: false, penOnly: false, lv: { lesson: 1, free: 1 }, lost: { lesson: 0, free: 0 }, speed: { lesson: 1, free: 1 }, plays: 0, items: ['brush'], weapon: 'brush', ally: '', allies: [], exam: { lv: {}, sheet: null } };   // exam.lv: 급수마다 최고 점수와 합격한 날, sheet: 풀다 만 시험지
+const db = { name: '', pin: '', total: 0, wallet: 0, stamps: [], secs: {}, chars: {}, words: {}, log: [], ink: [], music: 2, road: {}, tales: {}, heat: 0, beaten: 0, test: false, penOnly: false, lv: { lesson: 1, free: 1 }, lost: { lesson: 0, free: 0 }, speed: { lesson: 1, free: 1 }, plays: 0, items: ['brush'], weapon: 'brush', ally: '', allies: [], exam: { lv: {}, sheet: null } };   // exam.lv: 급수마다 최고 점수와 합격한 날, sheet: 풀다 만 시험지
 try { Object.assign(db, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
 if (!Array.isArray(db.allies)) db.allies = db.ally ? [db.ally] : [];
 db.allies = [...new Set(db.allies)].filter(Boolean).slice(0, 2);
@@ -72,7 +72,8 @@ const team = L => (TEAMS[L - 1] || [CREW[L * 2 % 7], CREW[(L * 2 + 3) % 7], KING
 // 단계가 오르면 악당 체력이 늘고, 더 자주(gap초) 더 세게(power) 공격하고, 새 글자가 나온다. db.speed: 아이가 실제로 쓰는 빠르기(1이 보통, 작을수록 빠름)
 function rule(L, m) { // 모험에서는 퀘스트마다 정해 둔 악당이 나오고, heat 만큼 조금 더 어렵거나 쉬워진다
   const free = m === 'free', foes = free ? team(L) : quest(L).foes.map(id => FOE[id]), h = free ? 0 : db.heat;
-  if (!free) return { max: Math.round(Math.min(110, 30 + 4.2 * (L - 1)) * (h < 0 ? 1 + h * .05 : 1)), gap: quest(L).ease * pace(L) * Math.max(.6, Math.min(1.6, db.speed[m] || 1)) * (h > 0 ? .94 ** h : 1.15 ** -h), power: L < 18 ? 3 : L < 43 ? 4 : 5, foes, boss: foes.at(-1) }; // ease: 보통 아이가 첫판에 열에 일곱여덟 번 이기도록 퀘스트마다 맞춘 여유
+  const kit = Math.min(8, L / 5);   // 이쯤이면 가지고 있을 무기와 부하의 힘 어림. 이만큼은 획수와 상관없이 늘 더해지므로 체력을 덜 올린다
+  if (!free) return { max: Math.round(Math.min(110, 30 + 4.2 * (L - 1)) * (might(pool(L).slice(-30)) + kit) / (5 + kit) * (h < 0 ? 1 + h * .05 : 1)), gap: quest(L).ease * pace(L) * Math.max(.6, Math.min(1.6, db.speed[m] || 1)) * (h > 0 ? .94 ** h : 1.15 ** -h), power: L < 18 ? 3 : L < 43 ? 4 : 5, foes, boss: foes.at(-1) }; // ease: 보통 아이가 첫판에 열에 일곱여덟 번 이기도록 퀘스트마다 맞춘 여유
   return { max: Math.round(Math.min(130, 30 + 6 * (L - 1))), gap: Math.max(1.05, 1.6 * .965 ** (L - 1)) * 9.5 * Math.max(.6, Math.min(1.25, db.speed[m] || 1)), power: Math.min(7, 3 + Math.floor((L - 1) / 7)), foes, boss: foes.at(-1) };
 }
 // ---------- 모험: 퀘스트 번호가 곧 배우는 단계다 ----------
@@ -93,11 +94,13 @@ function pickWord(b) { // 첫 단어는 東海. 그다음은 이 단계에서 �
 
 // ---------- 전투 ----------
 let msgT; function msg(t, ms = 1900) { $('msg').textContent = t; $('txt').classList.toggle('saying', !!t); clearTimeout(msgT); msgT = setTimeout(() => $('txt').classList.remove('saying'), ms); }
-function paintHp() { const b = battle; $('hpBar').style.width = Math.max(0, b.hp) / b.max * 100 + '%'; $('hpNum').textContent = `${Math.max(0, b.hp)} / ${b.max}`; $('foeName').textContent = b.boss.name; $('foeOrder').textContent = b.foes.length > 1 ? `악당 ${b.wave + 1}/${b.foes.length}` : ''; $('meBar').style.width = b.me / ME * 100 + '%'; $('meNum').textContent = `${b.me} / ${ME}`; }
-function paintScore() { const p = battle.task.points; $('score').innerHTML = [1, 2, 3, 4, 5].map(i => `<i class="${i > p ? 'off' : ''}"></i>`).join('') + `<span>${p}점</span>`; }
+function paintHp() { const b = battle; $('hpBar').style.width = Math.max(0, b.hp) / b.max * 100 + '%'; $('hpNum').textContent = `${Math.max(0, b.hp)} / ${b.max}`; $('foeName').textContent = b.boss.name; $('foeOrder').textContent = b.foes.length > 1 ? `${b.wave + 1}/${b.foes.length}` : ''; $('meBar').style.width = b.me / ME * 100 + '%'; $('meNum').textContent = `${b.me} / ${ME}`; }
+function paintScore() { const t = battle.task, p = t.hit, n = 5 + plus(t.hs[t.i]); $('score').style.setProperty('--n', n); $('score').innerHTML = Array.from({ length: n }, (_, i) => `<i class="${i >= 5 ? 'more' : ''}${i >= p ? ' off' : ''}"></i>`).join('') + `<span>${p}점</span>`; }
+// 획이 많은 글자일수록 공격이 세다: 5점에서 시작해 3획마다 1점 더. might: 이 글자들을 힌트 없이 썼을 때의 평균 공격 점수(악당 체력을 여기에 맞춘다)
+const plus = h => Math.floor(h.n / 3), might = P => 5 + P.reduce((s, h) => s + plus(h), 0) / P.length;
 const paceOf = P => 3.5 + 1.1 * P.reduce((s, h) => s + h.n, 0) / P.length;
 function drillRule(L) { // 틀린 글자(열여섯 자까지)를 한 번씩은 다 쓰도록 체력을, 그 글자들의 획수에 맞춰 빠르기를 정한다
-  const r = rule(L, 'lesson'), hit = 5 + (gearOf('weapon').atk || 0) + gearAllies().reduce((s, a) => s + (a.atk || 0), 0); return { ...r, max: Math.max(25, Math.min(16, drill.length) * hit), gap: r.gap / pace(L) * paceOf(drill) };
+  const r = rule(L, 'lesson'), hit = might(drill) + (gearOf('weapon').atk || 0) + gearAllies().reduce((s, a) => s + (a.atk || 0), 0); return { ...r, max: Math.max(25, Math.round(Math.min(16, drill.length) * hit)), gap: r.gap / pace(L) * paceOf(drill) };
 }
 let drill = []; function startBattle(mode, n) { // mode 'review': 시험에서 틀린 글자(drill)로 싸운다. 별과 난이도는 바뀌지 않는다
   show('battle'); const review = mode === 'review'; if (review) { mode = 'lesson'; n = here(); } const L = mode === 'lesson' ? n || here() : db.lv.free, r = review ? drillRule(L) : rule(L, mode), b = battle = { mode, L, ...r, base: r, total: r.max, wave: -1, me: ME, two: false, over: false, acting: 0, line: Promise.resolve(), score: 0, got: [], used: {}, retry: {}, said: {}, i: 0, queue: review ? [...drill] : mode === 'lesson' ? order(L) : [], review };
@@ -107,8 +110,12 @@ let drill = []; function startBattle(mode, n) { // mode 'review': 시험에서 �
 function meet(b) { // 다음 악당의 체력, 빠르기, 공격력을 정한다
   b.wave++; const f = b.boss = b.foes[b.wave], sum = b.foes.reduce((s, x) => s + x.hp, 0); b.hp = b.max = Math.round(b.total * f.hp / sum); b.gap = b.base.gap * (f.quick || 1); b.power = Math.max(2, b.base.power + (f.hard || 0)); b.said = { ...b.said, angry: 0, wet: 0 };
 }
+// 악당을 많이 물리칠수록 코인을 더 준다. 한 판에서는 5, 10, 15로 커지고, 지금까지 물리친 수(db.beaten)가 쌓이면 선물을 준다
+const GIFTS = [[10, 50], [30, 100], [60, 200], [100, 300], [150, 400]], bounty = n => 5 * n * (n + 1) / 2, nextGift = n => GIFTS.find(g => g[0] > n) || [n - n % 50 + 50, 400];
+function giftsFor(from, to) { let sum = 0; for (let g = nextGift(from); g[0] <= to; g = nextGift(g[0])) sum += g[1]; return sum; }
+const eul = w => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '을' : '를');
 async function nextFoe(b, me) { // 앞의 악당이 쓰러지면 뒤에서 기다리던 악당이 나온다
-  foeSay(`lose_${b.boss.id}_1`, { now: true }); sfx.down(); log('악당 쓰러짐', b.boss.name, '-', `${b.wave + 1}/${b.foes.length}`, 0); const id = b.foes[b.wave + 1].id, go = Stage.next(id); await sleep(700); if (me !== session) return; meet(b); paintHp(); Voice.music(b.wave === b.foes.length - 1 ? 'boss' : 'battle'); await go; if (me !== session) return;
+  foeSay(`lose_${b.boss.id}_1`, { now: true }); sfx.down(); log('악당 쓰러짐', b.boss.name, '-', `${b.wave + 1}/${b.foes.length}`, 0); msg(`${eul(b.boss.name)} 물리쳤어요! 코인 +${5 * (b.wave + 1)}`, 1700); const id = b.foes[b.wave + 1].id, go = Stage.next(id); await sleep(700); if (me !== session) return; meet(b); paintHp(); Voice.music(b.wave === b.foes.length - 1 ? 'boss' : 'battle'); await go; if (me !== session) return;
   b.charge = null; newCharge(b, .15); foeSay(any(b.boss.intro)); ask();
 }
 // 연출은 한 번에 하나씩 차례대로 한다. 그동안 악당의 마법은 멈춘다
@@ -117,12 +124,12 @@ function ask() {
   const b = battle; if (!b || b.over) return; $('panel').classList.toggle('two', b.two); $('wordBtn').setAttribute('aria-pressed', b.two); $('wordBtn').textContent = b.two ? '한 글자로' : '단어 마법'; $('cap1').textContent = $('cap2').textContent = ''; requestAnimationFrame(() => { if (battle === b) { Stage.settle(); placeBubble(); } });
   if (b.mode === 'free') { b.task = { free: true, t0: Date.now() }; for (const [i, x] of [B1, B2].entries()) if (i && !b.two) x.clear(); else x.free(); return paintGuess(); }
   if (b.i >= b.queue.length) b.queue.push(...(b.review && !b.said.drill && (b.said.drill = 1) ? [...drill] : order(b.L))); const w = b.two ? pickWord(b) : null, hs = w ? [...w.w].map(c => BY[c]) : [b.queue[b.i]];
-  b.task = { hs, w, i: 0, pts: [] }; if (hs.includes(b.charge?.h)) newCharge(b, b.charge.t / b.gap);   // 악당이 문제와 같은 글자를 쓰면 답이 보이므로 바꾼다
+  b.task = { hs, w, i: 0, pts: [], hits: [] }; if (hs.includes(b.charge?.h)) newCharge(b, b.charge.t / b.gap);   // 악당이 문제와 같은 글자를 쓰면 답이 보이므로 바꾼다
   $('hun').textContent = w ? w.read : both(hs[0]); $('mean').textContent = w ? w.mean : hs[0].note || ''; if (w) { $('cap1').textContent = both(hs[0]); $('cap2').textContent = both(hs[1]); } $('hun').classList.remove('dim'); fit($('hun'));
   B1.set(hs[0].char); if (w) B2.set(hs[1].char); else B2.clear(); Voice.say(w ? [...hs.map(vChar), vWord(w)] : [vChar(hs[0])]); step();
 }
 function step() { // 지금 칸을 쓰기 시작한다
-  const b = battle, t = b.task, h = t.hs[t.i], bd = t.bd = t.i ? B2 : B1, n = h.n, me = session; Object.assign(t, { points: 5, hints: 0, shown: 0, stroke: 0, miss: 0, t0: Date.now() });
+  const b = battle, t = b.task, h = t.hs[t.i], bd = t.bd = t.i ? B2 : B1, n = h.n, me = session; Object.assign(t, { points: 5, hit: 5 + plus(h), hints: 0, shown: 0, stroke: 0, miss: 0, t0: Date.now() });
   $('hint').disabled = false; paintScore(); Stage.aura(h.color); nudge();
   bd.quiz({
     showHintAfterMisses: false, highlightOnComplete: true, highlightCompleteColor: h.color, strokeHighlightDuration: 140,
@@ -135,16 +142,17 @@ function step() { // 지금 칸을 쓰기 시작한다
   });
 }
 let nudgeT; function nudge() { $('hint').classList.remove('nudge'); clearTimeout(nudgeT); nudgeT = setTimeout(() => { if (battle?.task) $('hint').classList.add('nudge'); }, 9000); }
-function hint(auto) { // 힌트 한 번에 흐린 획 하나, 점수 1점 감소(최소 1점)
+function hint(auto) { // 힌트 한 번에 흐린 획 하나, 공격 1점 감소(최소 1점). points 는 5점 기준으로, 복습 날짜와 코인에 쓴다
   const t = battle?.task; if (!t?.hs) return; const i = Math.max(t.shown, t.stroke), n = t.hs[t.i].n; if (i >= n) return;
-  t.bd.hintStroke(i); t.shown = i + 1; t.hints++; t.points = Math.max(1, 5 - t.hints); paintScore(); sfx.hint(); nudge(); if (t.shown >= n) $('hint').disabled = true; if (auto) msg('흐린 획을 따라 그어 봐요');
+  t.bd.hintStroke(i); t.shown = i + 1; t.hints++; t.points = Math.max(1, 5 - t.hints); t.hit = Math.max(1, 5 + plus(t.hs[t.i]) - t.hints); paintScore(); sfx.hint(); nudge(); if (t.shown >= n) $('hint').disabled = true; if (auto) msg('흐린 획을 따라 그어 봐요');
 }
 function done(me) {
-  if (me !== session) return; const b = battle, t = b.task, h = t.hs[t.i], p = t.points; t.pts.push(p); b.got.push({ h, p }); b.score += p; t.bd.mode = 'off'; t.bd.el.classList.remove('on'); t.bd.el.classList.add('done');
-  log(t.w ? '단어 쓰기' : '쓰기', h.char, `힌트 ${t.hints}, 실수 ${t.miss}`, p + '점', Date.now() - t.t0, t.bd.kind); ink(h.char, t.bd.wrote); learn(h, p); tempo('lesson', (Date.now() - t.t0) / 1000 / (3.5 + 1.1 * h.n));
+  if (me !== session) return; const b = battle, t = b.task, h = t.hs[t.i], p = t.points, d = t.hit; t.pts.push(p); t.hits.push(d); b.got.push({ h, p: d }); b.score += p; t.bd.mode = 'off'; t.bd.el.classList.remove('on'); t.bd.el.classList.add('done');
+  log(t.w ? '단어 쓰기' : '쓰기', h.char, `힌트 ${t.hints}, 실수 ${t.miss}`, d + '점', Date.now() - t.t0, t.bd.kind); ink(h.char, t.bd.wrote); learn(h, p); tempo('lesson', (Date.now() - t.t0) / 1000 / (3.5 + 1.1 * h.n));
   if (t.i + 1 < t.hs.length) { t.i++; sfx.tap(); return step(); }
   if (!t.w) { if (p <= 2 && (b.retry[h.char] = (b.retry[h.char] || 0) + 1) <= 2) b.queue.splice(b.i + 3, 0, h); b.i++; } // 두 문제 뒤에 다시
-  const hits = [...t.pts]; if (t.w) { hits[1] += 3; learnWord(t.w); } attack({ hs: t.hs, w: t.w, hits, perfect: t.pts.every(x => x === 5) });
+  if (!t.w && d >= 8 && !b.said.big) { b.said.big = 1; msg('획이 많은 글자라 더 세게 때려요!', 2000); }
+  const hits = t.hits; if (t.w) { hits[1] += 3; learnWord(t.w); } attack({ hs: t.hs, w: t.w, hits, perfect: t.pts.every(x => x === 5) });
 }
 // 아이가 쓰는 빠르기를 천천히 따라간다. 빨리 쓰면 악당도 빨라지고, 느리면 조금 기다려 준다
 function tempo(m, r) { if (!db.test) db.speed[m] = (db.speed[m] || 1) * .8 + Math.max(.4, Math.min(1.8, r)) * .2; }
@@ -180,18 +188,21 @@ function learn(h, p) { // 두 번 연속 잘 쓰면 복습 졸업, 그 뒤 1일 
 function learnWord(w) { if (db.test) return; const s = db.words[w.w] ||= { n: 0 }; s.n++; s.last = today(); save(); }
 async function end(win) {
   const b = battle, me = session, m = b.mode, q = m === 'lesson' && !b.review ? quest(b.L) : null, stars = !win ? 0 : b.me >= ME * .6 ? 3 : b.me >= ME * .25 ? 2 : 1, first = !!q && win && !road()[b.L]; b.over = true; b.task = null; for (const x of [B1, B2]) x.off(); $('hint').disabled = $('fire').disabled = true; Stage.charge(null); bubble('');
-  const gain = win ? Math.round(b.score) + 10 + (b.review ? 0 : 2 * b.L) + (first ? q.foes.length > 2 ? 50 : 20 : 0) : Math.max(3, Math.round(b.score / 2)), had = bag().wallet, to = win ? b.L + (b.me >= ME * .75 ? 2 : 1) : Math.max(1, b.L - (db.lost[m] || b.L > 5 ? 2 : 1));   // 거의 안 맞고 이기면 두 단계 어렵게, 높은 단계에서 지거나 이어서 지면 두 단계 쉽게
-  if (!db.test) { db.wallet += gain; db.total += gain; if (q) { db.heat = Math.max(-4, Math.min(8, db.heat + (win ? +(b.me >= ME * .4) : db.lost[m] ? -2 : -1))); if (win) db.lv.lesson = Math.min(LAST, Math.max(db.lv.lesson, b.L + 1)); } else if (!b.review) db.lv.free = to; if (!b.review) db.lost[m] = win ? 0 : db.lost[m] + 1; db.plays++; }
-  if (q && win) road()[b.L] = Math.max(road()[b.L] || 0, stars); if (!db.test) save(); log('전투 끝', q ? '모험' : b.review ? '틀린 글자' : '자유 대결', q ? `${b.L}. ${q.place}, ${b.got.length}글자, 난이도 ${db.heat}` : `${b.L}단계, ${b.got.length}글자`, win ? '승리' + (q ? ` 별 ${stars}` : '') : '패배', 0, `코인 ${gain}`);
+  const beat = win ? b.foes.length : b.wave, all = db.beaten + beat, gift = giftsFor(db.beaten, all), more = bounty(beat) + gift;
+  const gain = more + (win ? Math.round(b.score) + 10 + (b.review ? 0 : 2 * b.L) + (first ? q.foes.length > 2 ? 50 : 20 : 0) : Math.max(3, Math.round(b.score / 2))), had = bag().wallet, to = win ? b.L + (b.me >= ME * .75 ? 2 : 1) : Math.max(1, b.L - (db.lost[m] || b.L > 5 ? 2 : 1));   // 거의 안 맞고 이기면 두 단계 어렵게, 높은 단계에서 지거나 이어서 지면 두 단계 쉽게
+  if (!db.test) { db.wallet += gain; db.total += gain; db.beaten = all; if (q) { db.heat = Math.max(-4, Math.min(8, db.heat + (win ? +(b.me >= ME * .4) : db.lost[m] ? -2 : -1))); if (win) db.lv.lesson = Math.min(LAST, Math.max(db.lv.lesson, b.L + 1)); } else if (!b.review) db.lv.free = to; if (!b.review) db.lost[m] = win ? 0 : db.lost[m] + 1; db.plays++; }
+  if (q && win) road()[b.L] = Math.max(road()[b.L] || 0, stars); if (!db.test) save(); log('전투 끝', q ? '모험' : b.review ? '틀린 글자' : '자유 대결', q ? `${b.L}. ${q.place}, ${b.got.length}글자, 난이도 ${db.heat}` : `${b.L}단계, ${b.got.length}글자`, `악당 ${beat}명, ` + (win ? '승리' + (q ? ` 별 ${stars}` : '') : '패배'), 0, `코인 ${gain}`);
   if (win) {
     foeSay(`lose_${b.boss.id}_1`, { now: true }); sfx.win(); await Stage.defeat(); if (me !== session) return;
     const p = $('purse'), n = Math.min(34, gain); let k = 0; p.textContent = had; p.classList.add('on'); await sleep(60); const r = p.getBoundingClientRect(); await Stage.coins(n, { x: r.left + 22, y: r.top + r.height / 2 }, () => { k++; sfx.coin(); p.textContent = Math.round(had + gain * k / n); }); await sleep(350);
   } else { foeSay('win_1', { now: true }); sfx.lose(); await Stage.beaten(); await sleep(1500); }
-  if (me !== session) return; if (q && win && q.end.length && !told('e' + b.L)) { if (!await story(b.L, 'end')) return; hear('e' + b.L); } finish(b, win, gain, to, q, stars, first);
+  if (me !== session) return; if (q && win && q.end.length && !told('e' + b.L)) { if (!await story(b.L, 'end')) return; hear('e' + b.L); } finish(b, win, gain, to, q, stars, first, { beat, all, gift });
 }
-function finish(b, win, gain, to, q, stars, first) {
-  show('result'); won = q && win ? { n: b.L, stars, first } : null; $('resStars').hidden = !stars || !q; [...$('resStars').children].forEach((e, i) => e.classList.toggle('off', i >= stars)); $('resTitle').textContent = q && win ? '퀘스트 성공!' : win ? b.foes.length > 1 ? `악당 ${b.foes.length}명을 모두 물리쳤어요!` : `${b.boss.name}을 물리쳤어요!` : '아쉬워요! 다시 도전해요'; $('resCoin').textContent = `+${gain}`; const next = q ? '' : rule(to, 'free').boss.name; $('again').textContent = q ? win ? '한 번 더' : '다시 도전' : '한 번 더'; $('again').className = q && win ? 'tile' : 'big'; $('resMap').className = q && win ? 'big' : 'tile'; $('resMap').hidden = !q; $('resExam').hidden = !b.review; $('again').dataset.n = b.L;
+function finish(b, win, gain, to, q, stars, first, { beat, all, gift }) {
+  show('result'); won = q && win ? { n: b.L, stars, first } : null; $('resStars').hidden = !stars || !q; [...$('resStars').children].forEach((e, i) => e.classList.toggle('off', i >= stars)); $('resTitle').textContent = q && win ? '퀘스트 성공!' : win ? b.foes.length > 1 ? `악당 ${b.foes.length}명을 모두 물리쳤어요!` : `${eul(b.boss.name)} 물리쳤어요!` : '아쉬워요! 다시 도전해요'; $('resCoin').textContent = `+${gain}`; const next = q ? '' : rule(to, 'free').boss.name; $('again').textContent = q ? win ? '한 번 더' : '다시 도전' : '한 번 더'; $('again').className = q && win ? 'tile' : 'big'; $('resMap').className = q && win ? 'big' : 'tile'; $('resMap').hidden = !q; $('resExam').hidden = !b.review; $('again').dataset.n = b.L;
   $('resSub').textContent = db.test ? '테스트 모드라서 저장하지 않았어요.' : q ? win ? `${b.L}. ${q.place}${first ? ' · 처음 깬 선물도 받았어요!' : stars < 3 ? ' · 덜 맞으면 별을 더 받아요' : ''}` : '다음 판은 조금 쉬워져요. 이번에는 꼭 이길 수 있어요!' : b.review ? win ? '시험에서 틀린 글자로 이겼어요! 이제 다시 도전해 볼까요?' : '틀린 글자를 한 번 더 써 봐요.' : win ? `다음은 ${to}단계 ${next}이에요. ${to > b.L + 1 ? '아주 잘해서 두 단계 올라가요!' : '조금 더 강해져요.'}` : to < b.L ? `다음 판은 ${to}단계예요. 조금 쉬워져요.` : '이번에는 꼭 이길 수 있어요.'; $('again').dataset.mode = b.review ? 'review' : b.mode; guide(win ? 'win' : 'lose');
+  const [at, prize] = nextGift(all), from = Math.max(0, ...GIFTS.map(g => g[0]).filter(n => n <= all), all - all % 50 >= 150 ? all - all % 50 : 0);   // 물리친 악당 수와 다음 선물
+  $('resBeat').innerHTML = `${beat ? `<b>물리친 악당 ${beat}명 +${bounty(beat)}${gift ? `<em>${from}명 달성 선물 +${gift}</em>` : ''}</b>` : ''}<div class="hp"><i style="width:${(all - from) / (at - from) * 100}%"></i></div><small>모두 ${all}명 · ${at - all}명 더 물리치면 선물 +${prize}</small>`;
   const best = new Map(); for (const { h, p } of b.got) best.set(h.char, { h, p: Math.max(p, best.get(h.char)?.p || 0) });
   $('resList').replaceChildren(...[...best.values()].map(({ h, p }) => { const li = document.createElement('li'), c = document.createElement('b'); c.textContent = h.char; li.append(c, `${both(h)} · ${p}점`); return li; }));
 }
@@ -234,7 +245,7 @@ async function startQuest(n) { if (n > openTo()) return; if (!told('o' + n)) { i
 async function retell(n) { if (await story(n, 'open') && (!road()[n] || !quest(n).end.length || await story(n, 'end'))) openMap(n); }
 
 // ---------- 자유 대결: 아무 한자나 써서 공격 ----------
-const power = h => Math.min(10, 2 + Math.ceil(h.n / 2)), seen = bd => bd.guess?.sure ? BY[bd.guess.best.char] : null;
+const power = h => 2 + Math.ceil(h.n / 2), seen = bd => bd.guess?.sure ? BY[bd.guess.best.char] : null;
 function recog(bd) { clearTimeout(bd.timer); bd.guess = bd.strokes.length ? Recognizer.read(bd.points()) : null; if (battle.two) pairUp(); paintGuess(); }
 function pairUp() { // 두 글자를 따로 보지 않고, 단어장에 있는 짝이 되는지까지 함께 본다
   const g = [B1, B2].map(b => b.guess); if (!g[0]?.list.length || !g[1]?.list.length) return; let top = null;
