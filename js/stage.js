@@ -210,7 +210,7 @@ function glyph(ch, x, y, size, fill, edge, alpha = 1, turn = 0) {
 }
 const lens = {};
 function drawCharge() { // 악당이 손 위에 한자를 한 획씩 써 나간다. 다 쓰면 공격한다
-  if (!charge || foe.show < .9 || mode !== 'battle') return; const { h, q } = charge, r = foe.r, s = r * 1.02, x = Math.max(s * .62 + 4, foe.x - r * 1.06), y = Math.max(92 + s * .62, foe.y - r * .82), P = path(h.char), M = strokes[h.char].medians, hot = q > .75 ? .5 + .5 * Math.sin(now * 14) : 0;
+  if (!charge || foe.show < .9 || mode !== 'battle') return; const { h, q } = charge, r = foe.r, s = r * 1.02, x = Math.max(s * .62 + 4, foe.x - r * 1.4), y = Math.max(92 + s * .62, foe.y - r * .82), P = path(h.char), M = strokes[h.char].medians, hot = q > .75 ? .5 + .5 * Math.sin(now * 14) : 0;
   const L = lens[h.char] ||= M.map(m => m.reduce((l, p, i) => i ? l + Math.hypot(p[0] - m[i - 1][0], p[1] - m[i - 1][1]) : 0, 0)), sum = L.reduce((a, b) => a + b, 0); let left = q * sum;
   g.save(); g.globalAlpha = .82; g.fillStyle = '#0a0d14'; g.beginPath(); g.arc(x, y, s * .6, 0, TAU); g.fill(); g.globalAlpha = 1; g.lineWidth = s * .055; g.strokeStyle = '#3a2530'; g.stroke(); g.strokeStyle = hot > .5 ? '#ffd24a' : '#ff4a2e'; g.lineCap = 'round'; g.beginPath(); g.arc(x, y, s * .6, -TAU / 4, -TAU / 4 + TAU * q); g.stroke();
   const k = s * .86 / 1024; g.translate(x - s * .43, y + 388 * k); g.scale(k, -k);
@@ -329,7 +329,7 @@ function strike(B, h, dmg, final) {
 }
 // by: 'hero' | 'foe', hs: 한자 한 개나 두 개, o: { hits: [글자마다 피해], word: 단어 읽기, extra: [[무기나 부하, 피해]], final, onHit(피해, 종류) }
 async function cast(by, hs, o) {
-  const A = by === 'hero' ? hero : foe, B = A === hero ? foe : hero, n = hs.length, s = (A === hero ? foe.r * (n > 1 ? 1.35 : 1.75) : foe.r * 1.3), spotOf = i => A === hero ? { x: hero.x + hero.r * .35 + (n > 1 ? (i - .5) * s * 1.02 : 0), y: hero.y - hero.r * 1.55 } : { x: Math.max(s * .5, foe.x - foe.r * 1.06), y: foe.y - foe.r * .85 };
+  const A = by === 'hero' ? hero : foe, B = A === hero ? foe : hero, n = hs.length, s = (A === hero ? foe.r * (n > 1 ? 1.35 : 1.75) : foe.r * 1.3), spotOf = i => A === hero ? { x: hero.x + hero.r * .35 + (n > 1 ? (i - .5) * s * 1.02 : 0), y: hero.y - hero.r * 1.55 } : { x: Math.max(s * .5, foe.x - foe.r * 1.4), y: foe.y - foe.r * .85 };
   if (A === hero) hero.aura = hs[0].color; else charge = null; hs.forEach(magic.ready);
   if (o.shout) pop(hero, o.shout + '!', .4, -.35 - (s * .5 + hero.r * .35) / hero.r, n > 1 ? .62 : .4, '#ffe27a', 1500);
   await run(n > 1 ? 620 : 440, p => { const e = ease(lim(p * 1.7)); hs.forEach((h, i) => { const c = spotOf(i); glyph(h.char, c.x, c.y, s * (.45 + e * .55), h.light, h.color); }); if (A === hero) hero.swing = -p * .55; else foe.lunge = -p * .35; });

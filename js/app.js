@@ -1,6 +1,6 @@
 // 화면 전환, 전투 규칙, 채점, 복습, 상점, 기록
 (() => {
-const VERSION = '0.5.1', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
+const VERSION = '0.5.2', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms)), any = a => a[Math.floor(Math.random() * a.length)];
 const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const sfx = Voice.sfx;
@@ -210,7 +210,7 @@ function finish(b, win, gain, to, q, stars, first, { beat, all, gift }) {
 // ---------- 이야기 ----------
 // 대사 안의 {水} 는 "물 수"로 읽고, 화면에는 한자를 함께 보여 준다
 let taleEnd = null, won = null; const told = k => !db.test && db.tales[k], hear = k => { if (!db.test) { db.tales[k] = 1; save(); } }, plain = t => t.replace(/\{(.)\}/g, (_, c) => both(BY[c]));
-const FACE = { brush: [.86, .19, .34], dark: [.47, .19, .36], ice: [.48, .19, .38], fire: [.5, .19, .4], rock: [.42, .26, .42], twin: [.46, .28, .62], swamp: [.45, .4, .62], ghost: [.4, .36, .66], gold: [.44, .29, .58], 'imp-blue': [.48, .45, .82], 'imp-red': [.48, .45, .82], violet: [.48, .15, .36], mask: [.44, .33, .54], honse: [.46, .15, .4] };
+const FACE = { brush: [.86, .19, .34], dark: [.47, .19, .36], ice: [.48, .19, .38], fire: [.5, .19, .4], rock: [.45, .2, .4], twin: [.52, .27, .66], swamp: [.45, .4, .62], ghost: [.4, .36, .66], gold: [.44, .29, .58], 'imp-blue': [.38, .21, .44], 'imp-red': [.39, .21, .46], violet: [.48, .15, .36], mask: [.44, .33, .54], honse: [.46, .15, .4] };
 function face(who) { // 말하는 이의 얼굴. 한획은 주인공이 든 붓이다
   const cv = $('taleFace'), im = who === 'brush' ? heroPic : Road.pic(who), f = FACE[who]; cv.hidden = !im?.width || !f; if (cv.hidden) return; const c = cv.getContext('2d'), s = f[2] * im.width; cv.width = cv.height = 220; c.fillStyle = who === 'brush' ? '#d8f1ff' : '#3a2530'; c.fillRect(0, 0, 220, 220); c.drawImage(im, f[0] * im.width - s / 2, f[1] * im.height - s / 2, s, s, 0, 0, 220, 220);
 }
