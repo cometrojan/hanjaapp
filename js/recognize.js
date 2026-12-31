@@ -9,8 +9,8 @@ function resample(s, k) {
   const out = [s[0]], step = L / (k - 1); let need = step, i = 1, a = s[0];
   while (out.length < k - 1 && i < s.length) {
     const d = dist(a, s[i]);
-    if (d >= need) { const t = need / d; a = [a[0] + (s[i][0] - a[0]) * t, a[1] + (s[i][1] - a[1]) * t]; out.push(a); need = step; }
-    else { need -= d; a = s[i++]; }
+    if (d && d >= need) { const t = need / d; a = [a[0] + (s[i][0] - a[0]) * t, a[1] + (s[i][1] - a[1]) * t]; out.push(a); need = step; }
+    else { need -= d; a = s[i++]; }                      // 같은 점이 이어지면(d = 0) 0÷0 이 되지 않게 건너뛴다
   }
   while (out.length < k) out.push(s[s.length - 1]);
   return out;
@@ -85,8 +85,14 @@ function judge(u, meds, i, easy = 1) {
   if (c > (.5 + (i ? 0 : .08)) * easy) return 'no'; for (let j = i + 1; j < meds.length; j++) if (closeness(u, meds[j]) < c - Math.max(.11, c * .36)) return 'no'; return 'ok';   // 다른 획에 훨씬 가까우면 순서가 틀린 것
 }
 
+const span = st => { const x = st.flat().map(p => p[0]), y = st.flat().map(p => p[1]); return Math.max(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)); };
+function wipe(st) { const l = st.map(length), top = Math.max(...l), L = span(st.filter((_, i) => l[i] > top * .25)), out = st.filter((_, i) => l[i] > L * .05); return out.length ? out : st; }   // 글자 크기에 견주어 아주 작은 점을 뺀다
+const turn = (st, d) => { const c = Math.cos(d), s = Math.sin(d); return st.map(q => q.map(([x, y]) => [x * c - y * s, x * s + y * c])); };
+const TILT = [.17, -.17, .32, -.32];
+const flat = s => { const a = s[0], b = s[s.length - 1], w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]); return w > 0 && h < w * .85 && Math.hypot(w, h) > length(s) * .75; };
+
 const api = {
-  judge, closeness, feature, DIM, SURE: .35, FAR: .2,        // 이만큼 그럴듯하고 모양도 FAR 안으로 비슷하면 그 글자로 본다
+  judge, closeness, feature, DIM, SURE: .35, FAR: .2, TIGHT: .16,        // 이만큼 그럴듯하고 모양도 FAR 안으로 비슷하면 그 글자로 본다
   build(strokes, prior = () => 0) { // {글자: {medians, alt}}, 중심선은 y가 위로 커지는 좌표. prior: 자주 쓸 글자일수록 큰 값
     DB = {}; for (const [char, d] of Object.entries(strokes)) DB[char] = { prior: prior(char), forms: [d.medians, ...(d.alt || [])].map(m => prep(m.map(s => s.map(([x, y]) => [x, -y])))) };
     return Object.keys(DB).length;
@@ -104,8 +110,15 @@ const api = {
   MIX: 24,
   read(strokes) { // 화면에서 쓰는 결과: {best, sure, p, list: [{char, p, cost, order}]}
     if (!strokes.length || !NET) return { list: [], best: null, sure: false, p: 0 };
+    let r = api.look(strokes); const clean = wipe(strokes), better = (q, by, most = api.FAR, p = 0) => { if (q.sure && q.best.cost < most && q.p > p && (!r.sure || q.best.cost < r.best.cost - by)) r = q; };
+    if (clean.length < strokes.length) better(api.look(clean), .04);          // 손이 스쳐 찍힌 점을 빼고도 읽어 본다
+    if (clean.length > 1 && (!r.sure || r.best.cost > .13)) for (const d of TILT) better(api.look(turn(clean, d)), .03, api.TIGHT, .7);   // 종이를 돌려 놓고 쓴 듯 기운 글씨는 바로 세워 본다
+    return r;
+  },
+  look(strokes) { // 한 번 읽기
     const st = strokes.map(s => s.length > 1 ? s : [s[0], s[0]]), z = think(feature(st)), U = prep(st), m = Math.max(...z), none = z[NET.out - 1] - m;
-    const l = NET.chars.map((char, i) => ({ char, s: z[i] - m + (DB[char]?.prior || 0) })).sort((a, b) => b.s - a.s).slice(0, 10).map(x => ({ ...x, ...api.fit(U, x.char) })); for (const x of l) x.s -= api.MIX * x.cost;
+    const l = NET.chars.map((char, i) => ({ char, s: z[i] - m + (DB[char]?.prior || 0) })).sort((a, b) => b.s - a.s).slice(0, 10).map(x => ({ ...x, ...api.fit(U, x.char) })); for (const x of l) { if (!(x.cost < 9)) x.cost = 9; x.s -= api.MIX * x.cost; }
+    if (st.length === 1) for (const x of l) if (x.char === '一' && flat(st[0])) { x.s += 40; x.cost = Math.min(x.cost, .1); } else if (Math.hypot(st[0][0][0] - st[0].at(-1)[0], st[0][0][1] - st[0].at(-1)[1]) > length(st[0]) * .9) x.cost += .2;   // 옆으로 그은 획 하나는 기울어도 一
     l.sort((a, b) => b.s - a.s); const top = l[0].s, t = l.map(x => Math.exp(x.s - top)), sum = t.reduce((a, b) => a + b, 0) + Math.exp(Math.min(50, none - api.MIX * .16 - top)); l.forEach((x, i) => x.p = t[i] / sum);
     return { list: l.slice(0, 5), best: l[0], sure: l[0].p > api.SURE && l[0].cost < api.FAR, p: l[0].p };
   }

@@ -1,14 +1,22 @@
 // 소리: 미리 만들어 둔 음성(data/voice/*.json), 배경 음악(data/music/*.mp3), 효과음. 음성이 없으면 기기 목소리로 읽는다.
 (() => {
-let ac, cur = null, line = Promise.resolve(), gen = 0, queued = 0, hiss; const packs = {}, bufs = new Map(), fails = {};
-function wake() { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); if (song !== playing) music(song); } catch {} }
+let ac, cur = null, line = Promise.resolve(), gen = 0, queued = 0, hiss, voiceBus = null; const packs = {}, bufs = new Map(), fails = {};
+function makeVoiceBus() { // 목소리를 또렷하고 따뜻하게 다듬는 통과 길(잡음·금속성 쇳소리 줄이고 자음 선명도 높임)
+  if (!ac || voiceBus) return voiceBus;
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 85; hp.Q.value = .7;
+  const eq = ac.createBiquadFilter(); eq.type = 'peaking'; eq.frequency.value = 3200; eq.Q.value = 1.1; eq.gain.value = 2.2;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 10500; lp.Q.value = .7;
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -18; comp.knee.value = 10; comp.ratio.value = 3.2; comp.attack.value = .008; comp.release.value = .14;
+  hp.connect(eq).connect(lp).connect(comp).connect(ac.destination); return voiceBus = hp;
+}
+function wake() { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; ac ||= new (window.AudioContext || window.webkitAudioContext)(); makeVoiceBus(); if (ac.state !== 'running') ac.resume(); if (song !== playing) music(song); } catch {} }
 for (const t of ['pointerdown', 'pointerup', 'keydown']) document.addEventListener(t, wake, true);
 
 // ---------- 배경 음악 ----------
 // 파일은 앞뒤에 0.5초씩 여유가 있어 그 사이만 끊김 없이 되풀이한다. 말할 때는 작아지고, 화면을 떠나면 멈춘다
 const EDGE = .5, LEVEL = [0, .1, .2, .34], tunes = {}; let song = '', playing = '', deck = null, level = 2;
 const tune = n => tunes[n] ||= fetch(`data/music/${n}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ac.decodeAudioData(b)).catch(() => { delete tunes[n]; return null; });
-const quiet = () => { if (deck) deck.v.gain.setTargetAtTime(LEVEL[level] * (queued > 0 ? .42 : 1), ac.currentTime, .12); };
+const quiet = () => { if (deck) deck.v.gain.setTargetAtTime(LEVEL[level] * (queued > 0 ? .32 : 1), ac.currentTime, queued > 0 ? .09 : .24); };
 async function music(n) { // '' 이면 끈다
   song = n; if (!ac || (n && !level)) return; if (n === playing && (deck || !n)) return; playing = n; const old = deck; deck = null; if (old) { old.v.gain.setTargetAtTime(0, ac.currentTime, .22); setTimeout(() => { try { old.s.stop(); } catch {} }, 1300); } if (!n) return;
   const b = await tune(n); if (playing !== n || deck) return; if (!b) { playing = ''; return; } const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.loop = true; s.loopStart = EDGE; s.loopEnd = b.duration - EDGE; v.gain.value = 0; s.connect(v).connect(ac.destination); s.start(0, EDGE); deck = { s, v }; quiet();
@@ -23,7 +31,7 @@ async function clip(p, k) {
   const s = atob(d), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
   const b = await ac.decodeAudioData(u.buffer); bufs.set(id, b); if (bufs.size > 90) bufs.delete(bufs.keys().next().value); return b;
 }
-const play = (b, o) => new Promise(res => { const s = ac.createBufferSource(), v = ac.createGain(), r = o.rate || 1; s.buffer = b; s.playbackRate.value = r; v.gain.value = o.vol || 1; s.connect(v).connect(ac.destination); s.onended = res; cur = s; s.start(); setTimeout(res, b.duration / r * 1000 + 400); });
+const play = (b, o) => new Promise(res => { const s = ac.createBufferSource(), v = ac.createGain(), r = o.rate || 1; s.buffer = b; s.playbackRate.value = r; v.gain.value = o.vol || 1; s.connect(v).connect(makeVoiceBus() || ac.destination); s.onended = res; cur = s; s.start(); setTimeout(res, b.duration / r * 1000 + 400); });
 function device(text, o) { // 음성 파일을 못 읽었을 때만 쓴다. 기기 목소리 가운데 자연스러운 것을 고른다
   return new Promise(res => { try {
     const good = v => /natural|neural|premium|enhanced|향상|프리미엄/i.test(v.name) ? 2 : /google|yuna|유나|siri/i.test(v.name) ? 1 : 0, v = speechSynthesis.getVoices().filter(v => v.lang.replace('_', '-').startsWith('ko')).sort((a, b) => good(b) - good(a))[0];
