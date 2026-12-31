@@ -1,6 +1,6 @@
 // 화면 전환, 전투 규칙, 채점, 복습, 상점, 기록
 (() => {
-const VERSION = '0.5.2', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
+const VERSION = '0.5.3', KEY = 'hanhoek.v1', ME = 20;   // ME: 주인공 체력
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms)), any = a => a[Math.floor(Math.random() * a.length)];
 const today = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const sfx = Voice.sfx;
@@ -110,8 +110,9 @@ let drill = []; function startBattle(mode, n) { // mode 'review': 시험에서 �
 function meet(b) { // 다음 악당의 체력, 빠르기, 공격력을 정한다
   b.wave++; const f = b.boss = b.foes[b.wave], sum = b.foes.reduce((s, x) => s + x.hp, 0); b.hp = b.max = Math.round(b.total * f.hp / sum); b.gap = b.base.gap * (f.quick || 1); b.power = Math.max(2, b.base.power + (f.hard || 0)); b.said = { ...b.said, angry: 0, wet: 0 };
 }
+// 상대가 여럿인 판을 이기면 그 판의 코인이 커진다(many: 둘이면 1.5배, 셋이면 2배). 처음 깬 선물과 쌓인 선물에는 곱하지 않는다
 // 악당을 많이 물리칠수록 코인을 더 준다. 한 판에서는 5, 10, 15로 커지고, 지금까지 물리친 수(db.beaten)가 쌓이면 선물을 준다
-const GIFTS = [[10, 50], [30, 100], [60, 200], [100, 300], [150, 400]], bounty = n => 5 * n * (n + 1) / 2, nextGift = n => GIFTS.find(g => g[0] > n) || [n - n % 50 + 50, 400];
+const GIFTS = [[10, 50], [30, 100], [60, 200], [100, 300], [150, 400]], bounty = n => 5 * n * (n + 1) / 2, many = n => (n + 1) / 2, nextGift = n => GIFTS.find(g => g[0] > n) || [n - n % 50 + 50, 400];
 function giftsFor(from, to) { let sum = 0; for (let g = nextGift(from); g[0] <= to; g = nextGift(g[0])) sum += g[1]; return sum; }
 const eul = w => w + ((w.charCodeAt(w.length - 1) - 0xac00) % 28 ? '을' : '를');
 async function nextFoe(b, me) { // 앞의 악당이 쓰러지면 뒤에서 기다리던 악당이 나온다
@@ -188,21 +189,21 @@ function learn(h, p) { // 두 번 연속 잘 쓰면 복습 졸업, 그 뒤 1일 
 function learnWord(w) { if (db.test) return; const s = db.words[w.w] ||= { n: 0 }; s.n++; s.last = today(); save(); }
 async function end(win) {
   const b = battle, me = session, m = b.mode, q = m === 'lesson' && !b.review ? quest(b.L) : null, stars = !win ? 0 : b.me >= ME * .6 ? 3 : b.me >= ME * .25 ? 2 : 1, first = !!q && win && !road()[b.L]; b.over = true; b.task = null; for (const x of [B1, B2]) x.off(); $('hint').disabled = $('fire').disabled = true; Stage.charge(null); bubble('');
-  const beat = win ? b.foes.length : b.wave, all = db.beaten + beat, gift = giftsFor(db.beaten, all), more = bounty(beat) + gift;
-  const gain = more + (win ? Math.round(b.score) + 10 + (b.review ? 0 : 2 * b.L) + (first ? q.foes.length > 2 ? 50 : 20 : 0) : Math.max(3, Math.round(b.score / 2))), had = bag().wallet, to = win ? b.L + (b.me >= ME * .75 ? 2 : 1) : Math.max(1, b.L - (db.lost[m] || b.L > 5 ? 2 : 1));   // 거의 안 맞고 이기면 두 단계 어렵게, 높은 단계에서 지거나 이어서 지면 두 단계 쉽게
+  const beat = win ? b.foes.length : b.wave, all = db.beaten + beat, gift = giftsFor(db.beaten, all), base = bounty(beat) + (win ? Math.round(b.score) + 10 + (b.review ? 0 : 2 * b.L) : Math.max(3, Math.round(b.score / 2))), extra = win ? Math.round(base * (many(b.foes.length) - 1)) : 0;
+  const gain = base + extra + gift + (first ? q.foes.length > 2 ? 50 : 20 : 0), had = bag().wallet, to = win ? b.L + (b.me >= ME * .75 ? 2 : 1) : Math.max(1, b.L - (db.lost[m] || b.L > 5 ? 2 : 1));   // 거의 안 맞고 이기면 두 단계 어렵게, 높은 단계에서 지거나 이어서 지면 두 단계 쉽게
   if (!db.test) { db.wallet += gain; db.total += gain; db.beaten = all; if (q) { db.heat = Math.max(-4, Math.min(8, db.heat + (win ? +(b.me >= ME * .4) : db.lost[m] ? -2 : -1))); if (win) db.lv.lesson = Math.min(LAST, Math.max(db.lv.lesson, b.L + 1)); } else if (!b.review) db.lv.free = to; if (!b.review) db.lost[m] = win ? 0 : db.lost[m] + 1; db.plays++; }
   if (q && win) road()[b.L] = Math.max(road()[b.L] || 0, stars); if (!db.test) save(); log('전투 끝', q ? '모험' : b.review ? '틀린 글자' : '자유 대결', q ? `${b.L}. ${q.place}, ${b.got.length}글자, 난이도 ${db.heat}` : `${b.L}단계, ${b.got.length}글자`, `악당 ${beat}명, ` + (win ? '승리' + (q ? ` 별 ${stars}` : '') : '패배'), 0, `코인 ${gain}`);
   if (win) {
     foeSay(`lose_${b.boss.id}_1`, { now: true }); sfx.win(); await Stage.defeat(); if (me !== session) return;
     const p = $('purse'), n = Math.min(34, gain); let k = 0; p.textContent = had; p.classList.add('on'); await sleep(60); const r = p.getBoundingClientRect(); await Stage.coins(n, { x: r.left + 22, y: r.top + r.height / 2 }, () => { k++; sfx.coin(); p.textContent = Math.round(had + gain * k / n); }); await sleep(350);
   } else { foeSay('win_1', { now: true }); sfx.lose(); await Stage.beaten(); await sleep(1500); }
-  if (me !== session) return; if (q && win && q.end.length && !told('e' + b.L)) { if (!await story(b.L, 'end')) return; hear('e' + b.L); } finish(b, win, gain, to, q, stars, first, { beat, all, gift });
+  if (me !== session) return; if (q && win && q.end.length && !told('e' + b.L)) { if (!await story(b.L, 'end')) return; hear('e' + b.L); } finish(b, win, gain, to, q, stars, first, { beat, all, gift, extra });
 }
-function finish(b, win, gain, to, q, stars, first, { beat, all, gift }) {
+function finish(b, win, gain, to, q, stars, first, { beat, all, gift, extra }) {
   show('result'); won = q && win ? { n: b.L, stars, first } : null; $('resStars').hidden = !stars || !q; [...$('resStars').children].forEach((e, i) => e.classList.toggle('off', i >= stars)); $('resTitle').textContent = q && win ? '퀘스트 성공!' : win ? b.foes.length > 1 ? `악당 ${b.foes.length}명을 모두 물리쳤어요!` : `${eul(b.boss.name)} 물리쳤어요!` : '아쉬워요! 다시 도전해요'; $('resCoin').textContent = `+${gain}`; const next = q ? '' : rule(to, 'free').boss.name; $('again').textContent = q ? win ? '한 번 더' : '다시 도전' : '한 번 더'; $('again').className = q && win ? 'tile' : 'big'; $('resMap').className = q && win ? 'big' : 'tile'; $('resMap').hidden = !q; $('resExam').hidden = !b.review; $('again').dataset.n = b.L;
   $('resSub').textContent = db.test ? '테스트 모드라서 저장하지 않았어요.' : q ? win ? `${b.L}. ${q.place}${first ? ' · 처음 깬 선물도 받았어요!' : stars < 3 ? ' · 덜 맞으면 별을 더 받아요' : ''}` : '다음 판은 조금 쉬워져요. 이번에는 꼭 이길 수 있어요!' : b.review ? win ? '시험에서 틀린 글자로 이겼어요! 이제 다시 도전해 볼까요?' : '틀린 글자를 한 번 더 써 봐요.' : win ? `다음은 ${to}단계 ${next}이에요. ${to > b.L + 1 ? '아주 잘해서 두 단계 올라가요!' : '조금 더 강해져요.'}` : to < b.L ? `다음 판은 ${to}단계예요. 조금 쉬워져요.` : '이번에는 꼭 이길 수 있어요.'; $('again').dataset.mode = b.review ? 'review' : b.mode; guide(win ? 'win' : 'lose');
   const [at, prize] = nextGift(all), from = Math.max(0, ...GIFTS.map(g => g[0]).filter(n => n <= all), all - all % 50 >= 150 ? all - all % 50 : 0);   // 물리친 악당 수와 다음 선물
-  $('resBeat').innerHTML = `${beat ? `<b>물리친 악당 ${beat}명 +${bounty(beat)}${gift ? `<em>${from}명 달성 선물 +${gift}</em>` : ''}</b>` : ''}<div class="hp"><i style="width:${(all - from) / (at - from) * 100}%"></i></div><small>모두 ${all}명 · ${at - all}명 더 물리치면 선물 +${prize}</small>`;
+  $('resBeat').innerHTML = `${beat ? `<b>물리친 악당 ${beat}명 +${bounty(beat)}${extra ? `<em>${beat}명 모두 이겨서 코인 ${many(beat)}배 +${extra}</em>` : ''}${gift ? `<em>${from}명 달성 선물 +${gift}</em>` : ''}</b>` : ''}<div class="hp"><i style="width:${(all - from) / (at - from) * 100}%"></i></div><small>모두 ${all}명 · ${at - all}명 더 물리치면 선물 +${prize}</small>`;
   const best = new Map(); for (const { h, p } of b.got) best.set(h.char, { h, p: Math.max(p, best.get(h.char)?.p || 0) });
   $('resList').replaceChildren(...[...best.values()].map(({ h, p }) => { const li = document.createElement('li'), c = document.createElement('b'); c.textContent = h.char; li.append(c, `${both(h)} · ${p}점`); return li; }));
 }
@@ -231,7 +232,7 @@ function story(n, part) { const L = quest(n)[part], f = L.find(l => FOE[l[0]]); 
 let heroPic = null, bannerT; const heroSrc = () => ART.heroWeapons?.[bag().weapon] || ART.hero;
 function banner(t, ms = 3600) { const b = $('banner'); b.textContent = t; b.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('on'), ms); }
 function paintQuest(n) { // 아래 칸: 고른 퀘스트의 할 일과 되찾을 글자
-  const q = quest(n), can = n <= openTo(), s = road()[n] || 0, c = Q.chapters[chapOf(n)]; $('quest').dataset.n = n; $('mapTitle').textContent = `${chapOf(n) + 1}장 ${c.name}`; $('rank').textContent = TITLE[chaptersWon()]; $('qNo').textContent = n; $('quest').classList.toggle('boss', n === c.to); $('qPlace').textContent = can ? q.place : '아직 갈 수 없어요'; $('qGoal').textContent = can ? q.goal : '앞에 있는 곳을 먼저 되찾아요'; $('go').disabled = !can; $('go').textContent = s ? '다시 가기' : '출발!'; $('qTale').hidden = !can || !(told('o' + n) || s);
+  const q = quest(n), can = n <= openTo(), s = road()[n] || 0, c = Q.chapters[chapOf(n)]; $('quest').dataset.n = n; $('mapTitle').textContent = `${chapOf(n) + 1}장 ${c.name}`; $('rank').textContent = TITLE[chaptersWon()]; $('qNo').textContent = n; $('quest').classList.toggle('boss', n === c.to); $('qPlace').textContent = can ? q.place : '아직 갈 수 없어요'; $('qGoal').textContent = can ? q.goal : '앞에 있는 곳을 먼저 되찾아요'; $('qFoes').textContent = can && q.foes.length > 1 ? `악당 ${q.foes.length}명 · 이기면 코인 ${many(q.foes.length)}배` : ''; $('go').disabled = !can; $('go').textContent = s ? '다시 가기' : '출발!'; $('qTale').hidden = !can || !(told('o' + n) || s);
   $('qChars').hidden = !can; $('qChars').replaceChildren(...(can ? newOf(n) : []).map(h => { const b = document.createElement('button'), i = document.createElement('b'); i.textContent = h.char; b.append(i, both(h)); b.classList.toggle('got', stat(h.char).seen > 0); b.onclick = () => Voice.say([vChar(h)], { now: true }); return b; })); $('qChars').scrollTo(0, 0);
 }
 async function openMap(sel) { // 방금 깬 곳이 있으면 그곳의 색이 돌아오는 것부터 보여 준다
@@ -248,8 +249,8 @@ async function retell(n) { if (await story(n, 'open') && (!road()[n] || !quest(n
 const power = h => 2 + Math.ceil(h.n / 2), seen = bd => bd.guess?.sure ? BY[bd.guess.best.char] : null;
 function recog(bd) { clearTimeout(bd.timer); bd.guess = bd.strokes.length ? Recognizer.read(bd.points()) : null; if (battle.two) pairUp(); paintGuess(); }
 function pairUp() { // 두 글자를 따로 보지 않고, 단어장에 있는 짝이 되는지까지 함께 본다
-  const g = [B1, B2].map(b => b.guess); if (!g[0]?.list.length || !g[1]?.list.length) return; let top = null;
-  for (const x of g[0].list) for (const y of g[1].list) { const s = x.s + y.s + (WBY[x.char + y.char] ? 5 : 0); if (x.cost < .24 && y.cost < .24 && (!top || s > top.s)) top = { s, x, y }; }
+  const g = [B1, B2].map(b => b.guess); if (!g[0]?.list.length || !g[1]?.list.length) return; let top = null; const may = g => g.sure && g.best.p > .8 ? [g.best] : g.list;   // 또렷하게 읽은 글자는 단어에 맞추려고 바꾸지 않는다(刀를 日本의 日로 보지 않게)
+  for (const x of may(g[0])) for (const y of may(g[1])) { const s = x.s + y.s + (WBY[x.char + y.char] ? 3 : 0); if (x.cost < .24 && y.cost < .24 && (!top || s > top.s)) top = { s, x, y }; }
   if (top && WBY[top.x.char + top.y.char]) [top.x, top.y].forEach((v, i) => Object.assign(g[i], { best: v, sure: true }));
 }
 function onInk(bd) { clearTimeout(bd.timer); bd.guess = null; bd.timer = setTimeout(() => battle?.task?.free && !bd.cur && recog(bd), 420); paintGuess(); }   // 쓰는 도중에는 이름을 띄우지 않는다
@@ -262,7 +263,7 @@ function paintGuess() {
 function fire() {
   const b = battle, t = b?.task; if (!t?.free) return; const bs = b.two ? [B1, B2] : [B1];
   for (const x of bs) { if (!x.strokes.length) return msg(b.two ? '두 칸을 모두 채워요' : '한자를 먼저 써요'); if (!x.guess) recog(x); }
-  for (const x of bs) if (!x.guess.sure) { const l = x.guess.list; log('자유', '-', l.slice(0, 3).map(v => v.char + v.cost.toFixed(3)).join(' '), '못 알아봄', Date.now() - t.t0, x.kind); ink('못 알아봄', x.points()); msg('조금 더 또박또박 써 볼까요?', 2600); return guide('unknown', { now: true }); }
+  for (const x of bs) if (!x.guess.sure) { const l = x.guess.list; log('자유', '-', l.slice(0, 3).map(v => v.char + v.cost.toFixed(3)).join(' '), '못 알아봄', Date.now() - t.t0, x.kind); ink('못 알아봄', x.points()); for (const y of bs) if (!y.guess.sure) y.fade(); msg('조금 더 또박또박, 새로 써 볼까요?', 2600); return guide('unknown', { now: true }); }
   const hs = bs.map(seen), w = b.two ? WBY[hs[0].char + hs[1].char] : null; if (b.two && !w && WBY[hs[1].char + hs[0].char] && !t.swap) { t.swap = 1; msg('두 글자의 순서를 바꾸면 단어가 돼요', 2600); return guide('swap_word', { now: true }); }
   const id = w ? w.w : '', again = id && (b.used[id] = (b.used[id] || 0) + 1);
   const hits = hs.map((h, i) => { const x = bs[i], right = x.guess.best.order; let p = power(h) + (right ? 1 : 0); const n = b.used[h.char] = (b.used[h.char] || 0) + 1; if (w) p *= again > 1 ? .75 : 1.5; else if (n > 1) p /= n; p = Math.max(1, Math.round(p));

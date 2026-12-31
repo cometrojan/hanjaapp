@@ -84,6 +84,7 @@ button:disabled{cursor:default}
 @keyframes faint{to{opacity:.2}}
 .board .ink{position:absolute;inset:0}
 .board .ink svg{display:block}
+.board .freeink{transition:opacity .25s}.board.old .freeink{opacity:.22}
 .board .pad{position:absolute;inset:0;touch-action:none;cursor:crosshair}
 .board.miss{animation:miss .28s}
 @keyframes miss{25%{transform:translateX(-9px)}50%{transform:translateX(8px)}75%{transform:translateX(-5px)}}
@@ -138,6 +139,7 @@ button:disabled{cursor:default}
 .quest{margin-top:auto;z-index:2;background:var(--paper);border-radius:26px;padding:16px 18px;display:grid;grid-template-columns:minmax(220px,27%) minmax(0,1fr) auto;gap:18px;align-items:center;box-shadow:0 8px 0 #04232a;touch-action:auto}
 .qhead{display:flex;gap:14px;align-items:center}
 .qhead em{flex:none;width:58px;height:58px;border-radius:50%;background:var(--seal);color:#fff;font:400 28px/64px "Han Display",sans-serif;text-align:center}
+.qhead small{display:inline-block;margin-top:5px;font-size:14px;font-weight:700;line-height:1.2;background:var(--gold);color:var(--ink);border-radius:9px;padding:4px 9px}.qhead small:empty{display:none}
 .quest.boss .qhead em{background:#2b1a24;box-shadow:0 0 0 4px var(--gold)}
 .qhead h3{font:400 28px/1.15 "Han Display",sans-serif;padding-top:.15em}
 .qhead p{font-size:17px;font-weight:700;line-height:1.35;color:#3d5257}
